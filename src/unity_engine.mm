@@ -1,278 +1,255 @@
 /*
- * unity_engine.mm — ESP Locator
- * Resolve và gọi Unity Engine methods qua IL2CPP (direct call).
+ * unity_engine.mm — ESP Locator for MiniWorldRoyale
+ * ═══════════════════════════════════════════════════
+ * Gọi Unity Engine API trực tiếp bằng offset từ UnityFramework binary.
+ * Không cần IL2CPP runtime API — nhanh hơn và ổn định hơn.
  */
 
 #import "unity_engine.h"
-#import "il2cpp_bridge.h"
+#import "offsets.h"
 #import <os/log.h>
-#import <cstring>
 
 static os_log_t uLog() {
     static os_log_t l = os_log_create("com.esp.locator", "Unity");
     return l;
 }
 
-/* ── Function pointer types cho direct call ───────────────────── */
-typedef void*   (*fn_get_main_t)(const MethodInfo*);
-typedef float   (*fn_camera_float_t)(void*, const MethodInfo*);
-typedef Vector3 (*fn_w2s_t)(void*, Vector3, const MethodInfo*);
-typedef Vector3 (*fn_get_position_t)(void*, const MethodInfo*);
-typedef void*   (*fn_get_component_t)(void*, const MethodInfo*);
-typedef bool    (*fn_get_bool_t)(void*, const MethodInfo*);
-typedef Il2CppArray* (*fn_find_objects_t)(void*, const MethodInfo*);
-typedef Il2CppObject* (*fn_get_name_t)(void*, const MethodInfo*);
+/* ── Function pointer types ───────────────────────────────── */
+typedef void*   (*fn_void_void)(void);
+typedef float   (*fn_float_obj)(void*);
+typedef int     (*fn_int_void)(void);
+typedef bool    (*fn_bool_obj)(void*);
+typedef void*   (*fn_ptr_obj)(void*);
+typedef void*   (*fn_ptr_str)(void*);  /* Il2CppString* */
+typedef void    (*fn_void_obj_outv3)(void*, Vector3*);
+typedef void    (*fn_void_obj_v3_outv3)(void*, Vector3*, Vector3*);
+typedef void*   (*fn_find_type)(void*, bool);
 
-/* ── Cached method pointers ───────────────────────────────────── */
+/* ── Cached function pointers ─────────────────────────────── */
 static struct {
-    /* Camera */
-    const MethodInfo* cam_getMain;
-    const MethodInfo* cam_getPixelWidth;
-    const MethodInfo* cam_getPixelHeight;
-    const MethodInfo* cam_w2s;
-    const MethodInfo* cam_getFov;
+    fn_void_void        cam_getMain;
+    fn_float_obj        cam_getPixelWidth;
+    fn_float_obj        cam_getPixelHeight;
+    fn_float_obj        cam_getFov;
+    fn_void_obj_v3_outv3 cam_w2s_injected;
 
-    /* Transform */
-    const MethodInfo* tf_getPos;
+    fn_void_obj_outv3   tf_getPos_injected;
+    fn_void_obj_outv3   tf_getLocalPos_injected;
 
-    /* Component */
-    const MethodInfo* comp_getTransform;
-    const MethodInfo* comp_getGameObject;
+    fn_ptr_obj          comp_getTransform;
+    fn_ptr_obj          comp_getGameObject;
 
-    /* GameObject */
-    const MethodInfo* go_getTransform;
-    const MethodInfo* go_getActiveSelf;
+    fn_ptr_obj          go_getTransform;
+    fn_bool_obj         go_getActiveSelf;
+    fn_bool_obj         go_getActiveInHierarchy;
 
-    /* Object */
-    const MethodInfo* obj_findOfType;
-    const MethodInfo* obj_getName;
+    fn_find_type        obj_findOfType;
 
-    /* Il2CppClass* cho Camera, Transform, v.v. */
-    Il2CppClass* cameraClass;
-    Il2CppClass* transformClass;
-    Il2CppClass* componentClass;
-    Il2CppClass* gameObjectClass;
-    Il2CppClass* objectClass;
+    fn_int_void         screen_getWidth;
+    fn_int_void         screen_getHeight;
+
+    fn_float_obj        cc_getRadius;
+    fn_float_obj        cc_getHeight;
+    fn_bool_obj         cc_getIsGrounded;
+    fn_void_obj_outv3   cc_getVelocity;
+    fn_void_obj_outv3   cc_getCenter;
 } g = {};
 
 static bool g_ready = false;
-
-/* ── Tiện ích tìm class trong UnityEngine core module ─────────── */
-static Il2CppClass* findUnityClass(const char* name) {
-    /* Thử nhiều image name phổ biến */
-    static const char* imageNames[] = {
-        "UnityEngine.CoreModule",
-        "UnityEngine.CoreModule.dll",
-        "UnityEngine",
-        "UnityEngine.dll",
-        nullptr
-    };
-    for (int i = 0; imageNames[i]; i++) {
-        Il2CppImage* img = IL2CPPBridge::findImage(imageNames[i]);
-        if (!img) continue;
-        Il2CppClass* klass = IL2CPPBridge::findClass(img, "UnityEngine", name);
-        if (klass) return klass;
-    }
-    return nullptr;
-}
 
 namespace UnityEngine {
 
 bool initialize() {
     if (g_ready) return true;
-    if (!IL2CPPBridge::isReady()) return false;
 
-    /* ── Resolve classes ──────────────────────────────────────── */
-    g.cameraClass     = findUnityClass("Camera");
-    g.transformClass  = findUnityClass("Transform");
-    g.componentClass  = findUnityClass("Component");
-    g.gameObjectClass = findUnityClass("GameObject");
-    g.objectClass     = findUnityClass("Object");
-
-    if (!g.cameraClass || !g.transformClass) {
-        os_log_error(uLog(), "Failed to resolve core Unity classes");
+    uintptr_t base = getUnityFrameworkBase();
+    if (!base) {
+        os_log_error(uLog(), "UnityFramework base not found!");
         return false;
     }
+    os_log_info(uLog(), "UnityFramework base: 0x%lx", (unsigned long)base);
 
-    /* ── Resolve methods ──────────────────────────────────────── */
-    g.cam_getMain       = IL2CPPBridge::findMethod(g.cameraClass, "get_main", 0);
-    g.cam_getPixelWidth = IL2CPPBridge::findMethod(g.cameraClass, "get_pixelWidth", 0);
-    g.cam_getPixelHeight= IL2CPPBridge::findMethod(g.cameraClass, "get_pixelHeight", 0);
-    g.cam_w2s           = IL2CPPBridge::findMethod(g.cameraClass, "WorldToScreenPoint", 1);
-    g.cam_getFov        = IL2CPPBridge::findMethod(g.cameraClass, "get_fieldOfView", 0);
+    /* Camera */
+    g.cam_getMain        = getFunc<fn_void_void>(Offsets::Camera::get_main);
+    g.cam_getPixelWidth  = getFunc<fn_float_obj>(Offsets::Camera::get_pixelWidth);
+    g.cam_getPixelHeight = getFunc<fn_float_obj>(Offsets::Camera::get_pixelHeight);
+    g.cam_getFov         = getFunc<fn_float_obj>(Offsets::Camera::get_fieldOfView);
+    g.cam_w2s_injected   = getFunc<fn_void_obj_v3_outv3>(Offsets::Camera::WorldToScreenPoint_Injected);
 
-    g.tf_getPos         = IL2CPPBridge::findMethod(g.transformClass, "get_position", 0);
+    /* Transform */
+    g.tf_getPos_injected      = getFunc<fn_void_obj_outv3>(Offsets::Transform::get_position_Injected);
+    g.tf_getLocalPos_injected = getFunc<fn_void_obj_outv3>(Offsets::Transform::get_localPosition_Injected);
 
-    if (g.componentClass) {
-        g.comp_getTransform  = IL2CPPBridge::findMethod(g.componentClass, "get_transform", 0);
-        g.comp_getGameObject = IL2CPPBridge::findMethod(g.componentClass, "get_gameObject", 0);
+    /* Component */
+    g.comp_getTransform  = getFunc<fn_ptr_obj>(Offsets::Component::get_transform);
+    g.comp_getGameObject = getFunc<fn_ptr_obj>(Offsets::Component::get_gameObject);
+
+    /* GameObject */
+    g.go_getTransform       = getFunc<fn_ptr_obj>(Offsets::GameObject::get_transform);
+    g.go_getActiveSelf      = getFunc<fn_bool_obj>(Offsets::GameObject::get_activeSelf);
+    g.go_getActiveInHierarchy = getFunc<fn_bool_obj>(Offsets::GameObject::get_activeInHierarchy);
+
+    /* Object */
+    g.obj_findOfType = getFunc<fn_find_type>(Offsets::Object::FindObjectsOfType);
+
+    /* Screen */
+    g.screen_getWidth  = getFunc<fn_int_void>(Offsets::Screen::get_width);
+    g.screen_getHeight = getFunc<fn_int_void>(Offsets::Screen::get_height);
+
+    /* CharacterController */
+    g.cc_getRadius    = getFunc<fn_float_obj>(Offsets::CharacterController::get_radius);
+    g.cc_getHeight    = getFunc<fn_float_obj>(Offsets::CharacterController::get_height);
+    g.cc_getIsGrounded = getFunc<fn_bool_obj>(Offsets::CharacterController::get_isGrounded);
+    g.cc_getVelocity  = getFunc<fn_void_obj_outv3>(Offsets::CharacterController::get_velocity_Injected);
+    g.cc_getCenter    = getFunc<fn_void_obj_outv3>(Offsets::CharacterController::get_center_Injected);
+
+    bool ok = g.cam_getMain && g.tf_getPos_injected && g.comp_getTransform;
+    if (ok) {
+        g_ready = true;
+        os_log_info(uLog(), "Unity engine bridge OK (direct offsets)");
+    } else {
+        os_log_error(uLog(), "Failed to resolve critical offsets");
     }
-
-    if (g.gameObjectClass) {
-        g.go_getTransform  = IL2CPPBridge::findMethod(g.gameObjectClass, "get_transform", 0);
-        g.go_getActiveSelf = IL2CPPBridge::findMethod(g.gameObjectClass, "get_activeSelf", 0);
-    }
-
-    if (g.objectClass) {
-        g.obj_findOfType = IL2CPPBridge::findMethod(g.objectClass, "FindObjectsOfType", 1);
-        g.obj_getName    = IL2CPPBridge::findMethod(g.objectClass, "get_name", 0);
-    }
-
-    /* Minimum viable: Camera.main + Transform.position */
-    if (!g.cam_getMain || !g.tf_getPos) {
-        os_log_error(uLog(), "Missing critical Camera/Transform methods");
-        return false;
-    }
-
-    g_ready = true;
-    os_log_info(uLog(), "Unity engine bridge OK");
-    return true;
+    return ok;
 }
 
 bool isReady() { return g_ready; }
 
-/* ══════════════════════════════════════════════════════════════ */
-/*  Camera                                                       */
-/* ══════════════════════════════════════════════════════════════ */
-
+/* ══ Camera ═══════════════════════════════════════════════ */
 namespace Camera {
 
 void* getMain() {
-    if (!g.cam_getMain) return nullptr;
-    auto fn = IL2CPPBridge::getMethodPointer<fn_get_main_t>(g.cam_getMain);
-    return fn ? fn(g.cam_getMain) : nullptr;
+    return g.cam_getMain ? g.cam_getMain() : nullptr;
 }
 
 float getPixelWidth(void* cam) {
-    if (!cam || !g.cam_getPixelWidth) return 0;
-    auto fn = IL2CPPBridge::getMethodPointer<fn_camera_float_t>(g.cam_getPixelWidth);
-    return fn ? fn(cam, g.cam_getPixelWidth) : 0;
+    return (cam && g.cam_getPixelWidth) ? g.cam_getPixelWidth(cam) : 0;
 }
 
 float getPixelHeight(void* cam) {
-    if (!cam || !g.cam_getPixelHeight) return 0;
-    auto fn = IL2CPPBridge::getMethodPointer<fn_camera_float_t>(g.cam_getPixelHeight);
-    return fn ? fn(cam, g.cam_getPixelHeight) : 0;
-}
-
-Vector3 worldToScreenPoint(void* cam, Vector3 pos) {
-    if (!cam || !g.cam_w2s) return Vector3::zero();
-    auto fn = IL2CPPBridge::getMethodPointer<fn_w2s_t>(g.cam_w2s);
-    return fn ? fn(cam, pos, g.cam_w2s) : Vector3::zero();
+    return (cam && g.cam_getPixelHeight) ? g.cam_getPixelHeight(cam) : 0;
 }
 
 float getFieldOfView(void* cam) {
-    if (!cam || !g.cam_getFov) return 60.0f;
-    auto fn = IL2CPPBridge::getMethodPointer<fn_camera_float_t>(g.cam_getFov);
-    return fn ? fn(cam, g.cam_getFov) : 60.0f;
+    return (cam && g.cam_getFov) ? g.cam_getFov(cam) : 60.0f;
 }
 
-} /* namespace Camera */
+Vector3 worldToScreenPoint(void* cam, Vector3 worldPos) {
+    Vector3 result = {0, 0, 0};
+    if (cam && g.cam_w2s_injected) {
+        g.cam_w2s_injected(cam, &worldPos, &result);
+    }
+    return result;
+}
 
-/* ══════════════════════════════════════════════════════════════ */
-/*  Transform                                                    */
-/* ══════════════════════════════════════════════════════════════ */
+} /* Camera */
 
+/* ══ Transform ════════════════════════════════════════════ */
 namespace Transform {
 
 Vector3 getPosition(void* tf) {
-    if (!tf || !g.tf_getPos) return Vector3::zero();
-    auto fn = IL2CPPBridge::getMethodPointer<fn_get_position_t>(g.tf_getPos);
-    return fn ? fn(tf, g.tf_getPos) : Vector3::zero();
+    Vector3 pos = {0, 0, 0};
+    if (tf && g.tf_getPos_injected) {
+        g.tf_getPos_injected(tf, &pos);
+    }
+    return pos;
 }
 
-} /* namespace Transform */
+Vector3 getLocalPosition(void* tf) {
+    Vector3 pos = {0, 0, 0};
+    if (tf && g.tf_getLocalPos_injected) {
+        g.tf_getLocalPos_injected(tf, &pos);
+    }
+    return pos;
+}
 
-/* ══════════════════════════════════════════════════════════════ */
-/*  Component                                                    */
-/* ══════════════════════════════════════════════════════════════ */
+} /* Transform */
 
+/* ══ Component ════════════════════════════════════════════ */
 namespace Component {
 
 void* getTransform(void* comp) {
-    if (!comp) return nullptr;
-    const MethodInfo* m = g.comp_getTransform;
-    if (!m) return nullptr;
-    auto fn = IL2CPPBridge::getMethodPointer<fn_get_component_t>(m);
-    return fn ? fn(comp, m) : nullptr;
+    return (comp && g.comp_getTransform) ? g.comp_getTransform(comp) : nullptr;
 }
 
 void* getGameObject(void* comp) {
-    if (!comp) return nullptr;
-    const MethodInfo* m = g.comp_getGameObject;
-    if (!m) return nullptr;
-    auto fn = IL2CPPBridge::getMethodPointer<fn_get_component_t>(m);
-    return fn ? fn(comp, m) : nullptr;
+    return (comp && g.comp_getGameObject) ? g.comp_getGameObject(comp) : nullptr;
 }
 
-} /* namespace Component */
+} /* Component */
 
-/* ══════════════════════════════════════════════════════════════ */
-/*  GameObject                                                   */
-/* ══════════════════════════════════════════════════════════════ */
-
+/* ══ GameObject ═══════════════════════════════════════════ */
 namespace GameObject {
 
 void* getTransform(void* go) {
-    if (!go) return nullptr;
-    const MethodInfo* m = g.go_getTransform;
-    if (!m) return nullptr;
-    auto fn = IL2CPPBridge::getMethodPointer<fn_get_component_t>(m);
-    return fn ? fn(go, m) : nullptr;
+    return (go && g.go_getTransform) ? g.go_getTransform(go) : nullptr;
 }
 
 bool getActiveSelf(void* go) {
-    if (!go) return false;
-    const MethodInfo* m = g.go_getActiveSelf;
-    if (!m) return false;
-    auto fn = IL2CPPBridge::getMethodPointer<fn_get_bool_t>(m);
-    return fn ? fn(go, m) : false;
+    return (go && g.go_getActiveSelf) ? g.go_getActiveSelf(go) : false;
 }
 
-} /* namespace GameObject */
+bool getActiveInHierarchy(void* go) {
+    return (go && g.go_getActiveInHierarchy) ? g.go_getActiveInHierarchy(go) : false;
+}
 
-/* ══════════════════════════════════════════════════════════════ */
-/*  Object                                                       */
-/* ══════════════════════════════════════════════════════════════ */
+void* find(const char* name) {
+    /* Cần Il2CppString — sẽ resolve qua IL2CPP API nếu có */
+    return nullptr; /* Placeholder — dùng FindObjectsOfType thay thế */
+}
 
+} /* GameObject */
+
+/* ══ Object ═══════════════════════════════════════════════ */
 namespace Object {
 
-Il2CppArray* findObjectsOfType(Il2CppClass* klass) {
-    if (!klass || !g.obj_findOfType) return nullptr;
-
-    /* Cần truyền System.Type (Il2CppReflectionType*) */
-    const auto& api = IL2CPPBridge::api();
-    const Il2CppType* type = api.class_get_type(klass);
-    if (!type) return nullptr;
-    Il2CppObject* typeObj = api.type_get_object(type);
-    if (!typeObj) return nullptr;
-
-    void* params[] = { typeObj };
-    Il2CppObject* result = IL2CPPBridge::invokeMethod(g.obj_findOfType, nullptr, params);
-    return (Il2CppArray*)result;
+Il2CppArray* findObjectsOfType(void* systemType) {
+    if (!systemType || !g.obj_findOfType) return nullptr;
+    return (Il2CppArray*)g.obj_findOfType(systemType, false);
 }
 
-static char g_nameBuf[256];
+} /* Object */
 
-const char* getName(void* obj) {
-    if (!obj || !g.obj_getName) return "?";
-    auto fn = IL2CPPBridge::getMethodPointer<fn_get_name_t>(g.obj_getName);
-    if (!fn) return "?";
-    Il2CppObject* strObj = fn(obj, g.obj_getName);
-    if (!strObj) return "?";
+/* ══ Screen ═══════════════════════════════════════════════ */
+namespace Screen {
 
-    Il2CppString* str = (Il2CppString*)strObj;
-    int len = str->length;
-    if (len <= 0) return "?";
-    if (len > 250) len = 250;
-    for (int i = 0; i < len; i++) {
-        uint16_t c = str->chars[i];
-        g_nameBuf[i] = (c < 128) ? (char)c : '?';
-    }
-    g_nameBuf[len] = 0;
-    return g_nameBuf;
+int getWidth() {
+    return g.screen_getWidth ? g.screen_getWidth() : 0;
 }
 
-} /* namespace Object */
+int getHeight() {
+    return g.screen_getHeight ? g.screen_getHeight() : 0;
+}
+
+} /* Screen */
+
+/* ══ CharacterController ══════════════════════════════════ */
+namespace CharCtrl {
+
+float getRadius(void* ctrl) {
+    return (ctrl && g.cc_getRadius) ? g.cc_getRadius(ctrl) : 0;
+}
+
+float getHeight(void* ctrl) {
+    return (ctrl && g.cc_getHeight) ? g.cc_getHeight(ctrl) : 0;
+}
+
+bool getIsGrounded(void* ctrl) {
+    return (ctrl && g.cc_getIsGrounded) ? g.cc_getIsGrounded(ctrl) : false;
+}
+
+Vector3 getVelocity(void* ctrl) {
+    Vector3 v = {0, 0, 0};
+    if (ctrl && g.cc_getVelocity) g.cc_getVelocity(ctrl, &v);
+    return v;
+}
+
+Vector3 getCenter(void* ctrl) {
+    Vector3 c = {0, 0, 0};
+    if (ctrl && g.cc_getCenter) g.cc_getCenter(ctrl, &c);
+    return c;
+}
+
+} /* CharCtrl */
 
 } /* namespace UnityEngine */

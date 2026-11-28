@@ -1,108 +1,114 @@
-# ESP Locator v1.0
+# ESP Locator v1.0 — MiniWorldRoyale
 
-**Dylib ESP định vị nhân vật** cho game Unity IL2CPP trên iOS.  
-Vẽ **hình vuông (box)** quanh nhân vật + hiển thị khoảng cách.
+**Dylib ESP định vị nhân vật** cho game MiniWorldRoyale (Unity IL2CPP, iOS arm64).
 
-> ⚠️ **Chỉ có chức năng ESP** — không aim, không wallhack xuyên tường, không speed hack, không bất kỳ chức năng nào khác.
+> ⚠️ **CHỈ ESP** — Vẽ hình vuông quanh nhân vật + khoảng cách. Không aim, không wallhack, không speed hack, không bất kỳ chức năng nào khác.
 
-## Cách hoạt động
+## 🎮 Target Game
+- **Game**: MiniWorldRoyale v1.0.73
+- **Bundle**: `com.vn.miniworldroyale.sparkgame`
+- **Engine**: Unity IL2CPP (arm64)
+- **Binary**: `UnityFramework.framework/UnityFramework`
+- **Metadata**: Encrypted (không dùng global-metadata)
+
+## ⚡ Tính năng ESP
+
+| Tính năng | Mô tả |
+|-----------|-------|
+| **Box ESP** | Hình vuông/chữ nhật quanh nhân vật |
+| **Corner Highlights** | 4 góc hộp sáng trắng |
+| **Distance** | Hiển thị khoảng cách (mét) |
+| **Color by Distance** | Đỏ (<30m) → Vàng (<80m) → Xanh |
+| **Snapline** | Đường nối từ chân màn hình tới hộp |
+| **Menu UI** | Thanh ngang ở top, 7 tab tuỳ chỉnh |
+
+## 📱 Menu UI (ngang)
 
 ```
-Game load → Dylib inject → Resolve IL2CPP API → Tìm Camera + Player objects
-→ World-to-Screen projection → Vẽ hộp ESP lên transparent overlay (60fps)
+┌──────────────────────────────────────────────┐
+│ ☰  ESP LOCATOR          Entities: 12  FPS: 60│
+│    MiniWorldRoyale                            │
+├──────────────────────────────────────────────┤
+│ ⚡MAIN │ ◻BOX │ ╲LINE │ 📏DIST │ 🎨COLOR │ ...│
+├──────────────────────────────────────────────┤
+│  ESP Enabled        [ON ]                     │
+│  Show Box           [ON ]                     │
+│  Show Distance      [ON ]                     │
+│  Show Name          [OFF]                     │
+│  Show Snapline      [OFF]                     │
+└──────────────────────────────────────────────┘
 ```
 
-1. Dylib tự động khởi tạo khi được load vào process game
-2. Resolve IL2CPP runtime API bằng `dlsym` (hỗ trợ Unity 2019 – 2023)
-3. Tìm tất cả nhân vật qua `FindObjectsOfType`
-4. Lấy vị trí world → chuyển sang toạ độ màn hình qua `Camera.WorldToScreenPoint`
-5. Vẽ hộp ESP trên transparent `UIWindow` overlay bằng Core Graphics
+7 tab: **MAIN** • **BOX** • **LINE** • **DISTANCE** • **COLOR** • **SCAN** • **INFO**
 
-## Cài đặt & Sử dụng
+## 🏗 Kiến trúc
 
-### 1. Tải dylib
-Tải `ESPLocator-arm64.zip` từ tab **[Releases](../../releases)** hoặc **[Actions](../../actions)**.
-
-### 2. Inject vào IPA game
-
-```bash
-# Giải nén
-unzip ESPLocator-arm64.zip
-
-# Inject vào IPA game
-chmod +x inject.sh
-./inject.sh GameName.ipa ESPLocator.dylib
-
-# → Tạo ra: GameName_ESP.ipa
+```
+Direct Offset Hooking (không cần global-metadata)
+    ↓
+UnityFramework base + offset → function pointer
+    ↓
+Camera.main → WorldToScreenPoint → ESP Box
+    ↓
+CoreGraphics overlay (60fps CADisplayLink)
 ```
 
-### 3. Cài IPA
-Cài `GameName_ESP.ipa` qua:
-- **TrollStore** (iOS 14 – 16.6.1)
-- **AltStore** / **Sideloadly**
-- **ESign** / **Scarlet**
-
-### 4. Chỉnh cấu hình (tuỳ chọn)
-Sửa file `esp_config.json` trước khi inject, hoặc đặt vào `Documents/esp_config.json` trong app:
-
-| Tham số | Mặc định | Mô tả |
-|---------|----------|-------|
-| `targetClassName` | `"Player"` | Tên class nhân vật trong game |
-| `targetNamespace` | `""` | Namespace (thường để trống) |
-| `targetAssembly` | `"Assembly-CSharp"` | Tên assembly chứa class |
-| `boxColorR/G/B/A` | `0,1,0,1` | Màu hộp RGBA (mặc định: xanh lá) |
-| `lineWidth` | `2.0` | Độ dày đường kẻ |
-| `characterHeight` | `2.0` | Chiều cao nhân vật (Unity units) |
-| `boxWidthRatio` | `0.6` | Tỷ lệ rộng/cao hộp |
-| `maxDistance` | `300` | Khoảng cách tối đa hiển thị (m) |
-| `showDistance` | `true` | Hiện số mét dưới hộp |
-| `showName` | `false` | Hiện tên object |
-| `scanInterval` | `0.2` | Giây giữa mỗi lần quét (tiết kiệm CPU) |
-
-## Cấu trúc project
+## 📂 Cấu trúc
 
 ```
 src/
-├── main.mm              ← Entry point (constructor)
-├── il2cpp_api.h         ← IL2CPP type definitions
-├── il2cpp_bridge.h/mm   ← Resolve IL2CPP functions (dlsym)
-├── unity_engine.h/mm    ← Unity Camera/Transform/GameObject wrapper
-├── esp_engine.h/mm      ← Quét entity + tính toạ độ ESP
-├── esp_overlay.h/mm     ← Vẽ hộp trên transparent overlay
-├── esp_config.h/mm      ← Load config từ JSON
+├── main.mm              ← Entry point
+├── offsets.h             ← MiniWorldRoyale offset bảng (thực tế)
+├── unity_engine.h/mm    ← Unity API (direct offset call)
+├── il2cpp_api.h          ← IL2CPP types
+├── il2cpp_bridge.h/mm   ← IL2CPP runtime (cho FindObjectsOfType)
+├── esp_engine.h/mm      ← Quét entity + tính toạ độ
+├── esp_overlay.h/mm     ← Vẽ ESP boxes + corner + snapline
+├── esp_menu.h/mm        ← Menu UI ngang (7 tab, toggle, slider)
+├── esp_config.h/mm      ← Config JSON runtime
 └── math_utils.h         ← Vector/Matrix math
 scripts/
-└── inject.sh            ← Script inject dylib vào IPA
-esp_config.json          ← Config mặc định
-Makefile                 ← Build local (macOS + Xcode)
-.github/workflows/
-└── build.yml            ← GitHub Actions auto-build + retry
+└── inject.sh            ← Inject dylib vào IPA
 ```
 
-## Build
+## 🔧 Offset chính (MiniWorldRoyale v1.0.73)
 
-### GitHub Actions (tự động)
-Push lên `main` → tự động build → artifact + release.  
-Nếu build fail (hết runner...), tự retry mỗi 30 phút.
+| API | Offset |
+|-----|--------|
+| Camera::get_main | 0xC557AC |
+| Camera::WorldToScreenPoint_Injected | 0xC55694 |
+| Camera::get_pixelWidth | 0xC554B4 |
+| Camera::get_pixelHeight | 0xC554C8 |
+| Transform::get_position_Injected | 0xC5AB58 |
+| Component::get_transform | 0xC5985C |
+| Component::get_gameObject | 0xC59870 |
+| GameObject::get_transform | 0xC599D8 |
+| Object::FindObjectsOfType | 0xC59D70 |
+| CharacterController::get_height | 0xD44294 |
+| Screen::get_width | 0xC55DB0 |
 
-### Build local (macOS)
+## 📦 Cài đặt
+
 ```bash
-make          # Build dylib
-make clean    # Xoá build
-make inject IPA=game.ipa   # Build + inject
+# Tải ESPLocator-arm64.zip từ Releases
+unzip ESPLocator-arm64.zip
+chmod +x inject.sh
+./inject.sh MiniWorldRoyale.ipa ESPLocator.dylib
+# → Tạo: MiniWorldRoyale_ESP.ipa
 ```
 
-## Yêu cầu
-- **Target**: Game Unity IL2CPP trên iOS (arm64)
-- **iOS**: 14.0+
-- **Build**: macOS + Xcode 15+ (hoặc GitHub Actions)
-- **Inject tools**: `insert_dylib` hoặc `optool`
+Cài qua **TrollStore** / **AltStore** / **Sideloadly** / **ESign**
 
-## Lưu ý
-- Nếu game dùng tên class khác cho nhân vật, cần sửa `targetClassName` trong config
-- Dylib tự thử 10+ tên class phổ biến nếu tên chính không tìm thấy
-- Overlay không chặn touch — game vẫn chơi bình thường
-- Config được tạo tự động tại `Documents/esp_config.json` lần đầu chạy
+## ⚙ Config
+
+Sửa `esp_config.json` để tuỳ chỉnh target class, màu sắc, khoảng cách, v.v.
+Config tự tạo tại `Documents/esp_config.json` lần đầu chạy.
+
+## 🔄 Build
+
+- **GitHub Actions**: Push → tự build → artifact + release
+- **Auto-retry**: Nếu fail → retry mỗi 30 phút
+- **Local**: `make` (cần macOS + Xcode)
 
 ## License
 MIT

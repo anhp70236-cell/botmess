@@ -1,7 +1,9 @@
 /*
- * esp_engine.mm — ESP Locator
- * Quét nhân vật qua IL2CPP, tính toạ độ ESP trên màn hình.
- * CHỈ làm ESP — không aim, không hack gì khác.
+ * esp_engine.mm — ESP Locator for MiniWorldRoyale
+ * ═══════════════════════════════════════════════════
+ * Quét nhân vật bằng Unity API qua direct offset.
+ * Tính toạ độ ESP trên màn hình.
+ * CHỈ ESP — không aim, không hack.
  */
 
 #import "esp_engine.h"
@@ -19,42 +21,36 @@ static os_log_t eLog() {
 
 namespace ESPEngine {
 
-/* ── State ────────────────────────────────────────────────────── */
-static ESPConfig           g_config;
-static bool                g_ready = false;
-static std::vector<ESPEntity> g_entities;
+static ESPConfig*              g_config = nullptr;
+static bool                    g_ready = false;
+static std::vector<ESPEntity>  g_entities;
 
-/* Danh sách raw objects (cập nhật mỗi scanInterval) */
 struct RawEntity {
-    void*   object;     /* Il2CppObject* của nhân vật */
-    void*   transform;  /* Transform* */
+    void*   object;
+    void*   transform;
     char    name[64];
 };
-static std::vector<RawEntity> g_rawEntities;
+static std::vector<RawEntity>  g_rawEntities;
 
-/* Timing */
-static double  g_lastScanTime = 0;
-static double  g_timebaseNs   = 0;
+static double   g_lastScanTime = 0;
+static double   g_timebaseNs   = 0;
+static float    g_fps          = 0;
+static double   g_lastFrameTime = 0;
+static int      g_frameCount   = 0;
+static double   g_fpsTimer     = 0;
 
-/* Il2CppClass* target (cached) */
-static Il2CppClass* g_targetClass = nullptr;
+/* Il2CppClass* cho target — resolved qua IL2CPP API */
+static void* g_targetType = nullptr;
 
-/* Danh sách class name dự phòng để thử nếu target chính không tìm thấy */
+/* Fallback class names */
 static const char* g_fallbackClassNames[] = {
-    "Player",
-    "PlayerController",
-    "NetworkPlayer",
-    "BasePlayer",
-    "Character",
-    "CharacterController",
-    "FPSPlayer",
-    "ThirdPersonController",
-    "PlayerMovement",
-    "GamePlayer",
+    "Player", "PlayerController", "NetworkPlayer",
+    "BasePlayer", "Character", "CharacterController",
+    "FPSPlayer", "ThirdPersonController", "PlayerMovement",
+    "GamePlayer", "BattlePlayer", "CombatPlayer",
+    "RoleEntity", "ActorEntity", "MWPlayer",
     nullptr
 };
-
-/* ── Helpers ──────────────────────────────────────────────────── */
 
 static double nowSeconds() {
     if (g_timebaseNs == 0) {
@@ -65,89 +61,100 @@ static double nowSeconds() {
     return (double)mach_absolute_time() * g_timebaseNs / 1e9;
 }
 
-static Il2CppClass* resolveTargetClass() {
-    Il2CppImage* image = IL2CPPBridge::findImage(g_config.targetAssembly);
-    if (!image) {
-        /* Thử "Assembly-CSharp.dll" */
-        image = IL2CPPBridge::findImage("Assembly-CSharp.dll");
-    }
-    if (!image) {
-        os_log_error(eLog(), "Target assembly not found");
-        return nullptr;
-    }
+/* ── Resolve target type cho FindObjectsOfType ────────────── */
+static void* resolveTargetType() {
+    if (!IL2CPPBridge::isReady()) return nullptr;
 
-    /* Thử class chính từ config */
-    Il2CppClass* klass = IL2CPPBridge::findClass(
-        image, g_config.targetNamespace, g_config.targetClassName);
-    if (klass) {
-        os_log_info(eLog(), "Target class: %{public}s", g_config.targetClassName);
-        return klass;
-    }
+    const auto& api = IL2CPPBridge::api();
 
-    /* Thử fallback class names */
-    for (int i = 0; g_fallbackClassNames[i]; i++) {
-        klass = IL2CPPBridge::findClass(image, "", g_fallbackClassNames[i]);
-        if (klass) {
-            os_log_info(eLog(), "Fallback target class: %{public}s", g_fallbackClassNames[i]);
-            return klass;
+    /* Thử tìm assembly */
+    Il2CppImage* image = IL2CPPBridge::findImage(g_config->targetAssembly);
+    if (!image) image = IL2CPPBridge::findImage("Assembly-CSharp.dll");
+    if (!image) image = IL2CPPBridge::findImage("Assembly-CSharp");
+
+    Il2CppClass* klass = nullptr;
+
+    if (image) {
+        /* Thử class chính */
+        klass = IL2CPPBridge::findClass(image, g_config->targetNamespace, g_config->targetClassName);
+
+        /* Thử fallback */
+        if (!klass) {
+            for (int i = 0; g_fallbackClassNames[i]; i++) {
+                klass = IL2CPPBridge::findClass(image, "", g_fallbackClassNames[i]);
+                if (klass) {
+                    os_log_info(eLog(), "Fallback class: %{public}s", g_fallbackClassNames[i]);
+                    break;
+                }
+            }
         }
     }
 
-    os_log_error(eLog(), "No target class found — ESP inactive");
-    return nullptr;
+    if (!klass) {
+        /* Nếu metadata bị mã hoá, thử dùng CharacterController (Unity built-in) */
+        Il2CppImage* coreImg = IL2CPPBridge::findImage("UnityEngine.PhysicsModule");
+        if (!coreImg) coreImg = IL2CPPBridge::findImage("UnityEngine.PhysicsModule.dll");
+        if (coreImg) {
+            klass = IL2CPPBridge::findClass(coreImg, "UnityEngine", "CharacterController");
+            if (klass) {
+                os_log_info(eLog(), "Using CharacterController as target (encrypted metadata)");
+            }
+        }
+    }
+
+    if (!klass) {
+        os_log_error(eLog(), "No target class found");
+        return nullptr;
+    }
+
+    /* Lấy System.Type cho FindObjectsOfType */
+    const Il2CppType* type = api.class_get_type(klass);
+    if (!type) return nullptr;
+    Il2CppObject* typeObj = api.type_get_object(type);
+    return typeObj;
 }
 
-/* ── Public API ───────────────────────────────────────────────── */
+/* ── Public API ───────────────────────────────────────────── */
 
-bool initialize(const ESPConfig& config) {
+bool initialize(ESPConfig* config) {
     if (g_ready) return true;
     g_config = config;
 
-    if (!UnityEngine::isReady()) {
-        os_log_error(eLog(), "Unity engine not ready");
-        return false;
-    }
+    if (!UnityEngine::isReady()) return false;
 
-    g_targetClass = resolveTargetClass();
-    /* Không fail nếu chưa tìm thấy — sẽ retry khi scan */
-
-    g_entities.reserve(config.maxEntities);
-    g_rawEntities.reserve(config.maxEntities);
+    g_entities.reserve(config->maxEntities);
+    g_rawEntities.reserve(config->maxEntities);
     g_lastScanTime = 0;
 
+    /* Resolve target type (có thể fail nếu IL2CPP chưa sẵn sàng) */
+    g_targetType = resolveTargetType();
+
     g_ready = true;
-    os_log_info(eLog(), "ESP engine initialized");
+    os_log_info(eLog(), "ESP engine initialized (target type: %s)",
+                g_targetType ? "OK" : "pending");
     return true;
 }
 
 bool isReady() { return g_ready; }
 
-void updateConfig(const ESPConfig& config) {
-    g_config = config;
-    /* Nếu class name thay đổi, resolve lại */
-    g_targetClass = resolveTargetClass();
-}
-
 bool needsRescan() {
-    return (nowSeconds() - g_lastScanTime) >= g_config.scanInterval;
+    return (nowSeconds() - g_lastScanTime) >= g_config->scanInterval;
 }
 
 void scanEntities() {
     g_rawEntities.clear();
     g_lastScanTime = nowSeconds();
 
-    if (!g_targetClass) {
-        /* Retry tìm class */
-        g_targetClass = resolveTargetClass();
-        if (!g_targetClass) return;
+    if (!g_targetType) {
+        g_targetType = resolveTargetType();
+        if (!g_targetType) return;
     }
 
-    /* FindObjectsOfType(targetClass) */
-    Il2CppArray* arr = UnityEngine::Object::findObjectsOfType(g_targetClass);
+    Il2CppArray* arr = UnityEngine::Object::findObjectsOfType(g_targetType);
     if (!arr || arr->max_length == 0) return;
 
     int count = (int)arr->max_length;
-    if (count > g_config.maxEntities) count = g_config.maxEntities;
+    if (count > g_config->maxEntities) count = g_config->maxEntities;
 
     void** elements = il2cpp_array_addr(arr);
 
@@ -155,26 +162,17 @@ void scanEntities() {
         void* obj = elements[i];
         if (!obj) continue;
 
-        /* Lấy Transform */
         void* transform = UnityEngine::Component::getTransform(obj);
         if (!transform) {
-            /* Thử qua GameObject */
             void* go = UnityEngine::Component::getGameObject(obj);
-            if (go) {
-                transform = UnityEngine::GameObject::getTransform(go);
-            }
+            if (go) transform = UnityEngine::GameObject::getTransform(go);
         }
         if (!transform) continue;
 
         RawEntity raw;
-        raw.object    = obj;
+        raw.object = obj;
         raw.transform = transform;
-        raw.name[0]   = 0;
-
-        if (g_config.showName) {
-            const char* n = UnityEngine::Object::getName(obj);
-            strlcpy(raw.name, n, sizeof(raw.name));
-        }
+        raw.name[0] = 0;
 
         g_rawEntities.push_back(raw);
     }
@@ -183,9 +181,17 @@ void scanEntities() {
 void updateScreenPositions() {
     g_entities.clear();
 
+    /* FPS counter */
+    double now = nowSeconds();
+    g_frameCount++;
+    if (now - g_fpsTimer >= 1.0) {
+        g_fps = (float)g_frameCount / (float)(now - g_fpsTimer);
+        g_frameCount = 0;
+        g_fpsTimer = now;
+    }
+
     if (g_rawEntities.empty()) return;
 
-    /* Lấy camera chính */
     void* camera = UnityEngine::Camera::getMain();
     if (!camera) return;
 
@@ -193,7 +199,6 @@ void updateScreenPositions() {
     float screenH = UnityEngine::Camera::getPixelHeight(camera);
     if (screenW <= 0 || screenH <= 0) return;
 
-    /* Camera position */
     void* camTransform = UnityEngine::Component::getTransform(camera);
     Vector3 camPos = camTransform
         ? UnityEngine::Transform::getPosition(camTransform)
@@ -201,52 +206,46 @@ void updateScreenPositions() {
 
     for (auto& raw : g_rawEntities) {
         Vector3 worldPos = UnityEngine::Transform::getPosition(raw.transform);
-
-        /* Kiểm tra vị trí hợp lệ */
         if (worldPos.sqrMagnitude() < 0.001f) continue;
 
-        /* Khoảng cách */
         float dist = camPos.distance(worldPos);
-        if (dist > g_config.maxDistance || dist < 0.5f) continue;
+        if (dist > g_config->maxDistance || dist < 0.5f) continue;
 
-        /* ── World to Screen: chân và đầu ─────────────────────── */
+        /* World to Screen: chân và đầu */
         Vector3 feetWorld = worldPos;
-        Vector3 headWorld = {worldPos.x,
-                             worldPos.y + g_config.characterHeight,
-                             worldPos.z};
+        Vector3 headWorld = {worldPos.x, worldPos.y + g_config->characterHeight, worldPos.z};
 
         Vector3 feetScreen = UnityEngine::Camera::worldToScreenPoint(camera, feetWorld);
         Vector3 headScreen = UnityEngine::Camera::worldToScreenPoint(camera, headWorld);
 
-        /* Phải ở trước camera (z > 0) */
         if (feetScreen.z <= 0 || headScreen.z <= 0) continue;
 
-        /* Unity screen: origin bottom-left, y lên.
-         * iOS screen:  origin top-left,  y xuống.
-         * → Flip Y */
+        /* Flip Y: Unity bottom-left → iOS top-left */
         float feetY = screenH - feetScreen.y;
         float headY = screenH - headScreen.y;
 
         float boxH = fabsf(feetY - headY);
-        if (boxH < 4.0f) continue; /* Quá nhỏ, bỏ qua */
+        if (boxH < 4.0f) continue;
 
-        float boxW = boxH * g_config.boxWidthRatio;
+        float boxW = boxH * g_config->boxWidthRatio;
 
         ESPEntity entity;
         entity.screenX   = headScreen.x - boxW / 2.0f;
-        entity.screenY   = headY;        /* top-left Y */
+        entity.screenY   = headY;
         entity.boxWidth  = boxW;
         entity.boxHeight = boxH;
         entity.distance  = dist;
         entity.worldPos  = worldPos;
+        entity.isGrounded = false;
+        entity.velocity  = 0;
         strlcpy(entity.name, raw.name, sizeof(entity.name));
 
         g_entities.push_back(entity);
     }
 }
 
-const std::vector<ESPEntity>& getEntities() {
-    return g_entities;
-}
+const std::vector<ESPEntity>& getEntities() { return g_entities; }
+int getEntityCount() { return (int)g_entities.size(); }
+float getCurrentFPS() { return g_fps; }
 
 } /* namespace ESPEngine */
