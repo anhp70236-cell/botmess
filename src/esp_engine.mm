@@ -10,6 +10,7 @@
 #import "esp_engine.h"
 #import "unity_engine.h"
 #import "il2cpp_bridge.h"
+#import <Foundation/Foundation.h>
 #import <os/log.h>
 #import <cstring>
 #import <cmath>

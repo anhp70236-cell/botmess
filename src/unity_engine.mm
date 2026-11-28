@@ -7,6 +7,7 @@
 
 #import "unity_engine.h"
 #import "offsets.h"
+#import <Foundation/Foundation.h>
 #import <os/log.h>
 #import <mach/vm_map.h>
 #import <mach/mach.h>

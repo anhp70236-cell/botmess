@@ -27,6 +27,7 @@
 
 #import "il2cpp_bridge.h"
 #import "unity_engine.h"
+#import "offsets.h"
 #import "esp_engine.h"
 #import "esp_overlay.h"
 #import "esp_config.h"
