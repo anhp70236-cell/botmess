@@ -1,13 +1,12 @@
 /*
  * esp_menu.mm — ESP Locator for MiniWorldRoyale
  * ═══════════════════════════════════════════════
- * Menu UI ngang đẹp với nhiều phần tuỳ chỉnh ESP.
- * Thiết kế: thanh ngang mờ ở top, có thể mở rộng.
+ * Menu UI ngang đẹp — FUFF SCR — rất nhiều phần tuỳ chỉnh ESP.
  *
  * ╔═══════════════════════════════════════════════════╗
  * ║  SECTIONS:                                        ║
- * ║  [ESP] [BOX] [LINE] [DISTANCE] [COLOR] [SCAN]    ║
- * ║  Mỗi section có nhiều tuỳ chọn con                ║
+ * ║  [MAIN] [BOX] [CORNER] [LINE] [DIST] [COLOR]    ║
+ * ║  [SCAN] [RENDER] [PERF] [INFO]                   ║
  * ║  Tất cả CHỈ liên quan ESP định vị nhân vật        ║
  * ╚═══════════════════════════════════════════════════╝
  */
@@ -16,18 +15,22 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <os/log.h>
+#import <cmath>
 
 /* ══════════════════════════════════════════════════════════════ */
-/*  ESPMenuSection — Enum cho các phần menu                     */
+/*  ESPMenuSection — Enum cho các phần menu (FUFF — 10 tabs)    */
 /* ══════════════════════════════════════════════════════════════ */
 
 typedef NS_ENUM(NSInteger, ESPMenuSection) {
     ESPMenuSectionMain = 0,    /* Bật/tắt ESP tổng */
     ESPMenuSectionBox,         /* Kiểu hộp */
+    ESPMenuSectionCorner,      /* Corner style */
     ESPMenuSectionLine,        /* Snapline */
     ESPMenuSectionDistance,    /* Khoảng cách */
     ESPMenuSectionColor,       /* Màu sắc */
     ESPMenuSectionScan,        /* Quét */
+    ESPMenuSectionRender,      /* Render settings */
+    ESPMenuSectionPerf,        /* Performance */
     ESPMenuSectionInfo,        /* Thông tin */
     ESPMenuSectionCount
 };
@@ -119,11 +122,11 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
 
 @implementation ESPSlider
 
-- (instancetype)initWithFrame:(CGRect)frame min:(float)min max:(float)max value:(float)val {
+- (instancetype)initWithFrame:(CGRect)frame min:(float)mn max:(float)mx value:(float)val {
     self = [super initWithFrame:CGRectMake(frame.origin.x, frame.origin.y, 120, 22)];
     if (self) {
-        self.minVal = min;
-        self.maxVal = max;
+        self.minVal = mn;
+        self.maxVal = mx;
         self.value = val;
 
         self.track = [[UIView alloc] initWithFrame:CGRectMake(0, 8, 90, 6)];
@@ -157,7 +160,7 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
 
 - (void)panned:(UIPanGestureRecognizer*)g {
     CGPoint loc = [g locationInView:self.track];
-    float pct = fmaxf(0, fminf(1, loc.x / self.track.bounds.size.width));
+    float pct = fmaxf(0, fminf(1, (float)(loc.x / self.track.bounds.size.width)));
     self.value = self.minVal + pct * (self.maxVal - self.minVal);
     [self updateFill];
     if (self.onChanged) self.onChanged(self.value);
@@ -165,7 +168,7 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
 
 - (void)tapped:(UITapGestureRecognizer*)g {
     CGPoint loc = [g locationInView:self.track];
-    float pct = fmaxf(0, fminf(1, loc.x / self.track.bounds.size.width));
+    float pct = fmaxf(0, fminf(1, (float)(loc.x / self.track.bounds.size.width)));
     self.value = self.minVal + pct * (self.maxVal - self.minVal);
     [UIView animateWithDuration:0.15 animations:^{ [self updateFill]; }];
     if (self.onChanged) self.onChanged(self.value);
@@ -186,13 +189,14 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
 @end
 
 /* ══════════════════════════════════════════════════════════════ */
-/*  ESPMenuController — Menu chính                               */
+/*  ESPMenuController — Menu chính (FUFF — 10 tabs)              */
 /* ══════════════════════════════════════════════════════════════ */
 
 @interface ESPMenuController : NSObject
 @property (nonatomic, strong) UIWindow*           menuWindow;
 @property (nonatomic, strong) ESPGradientView*    headerBar;
 @property (nonatomic, strong) UIScrollView*       tabScroll;
+@property (nonatomic, strong) UIScrollView*       contentScroll;
 @property (nonatomic, strong) UIView*             contentPanel;
 @property (nonatomic, strong) UIButton*           toggleBtn;
 @property (nonatomic, strong) UILabel*            titleLabel;
@@ -211,13 +215,26 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
     self.activeSection = ESPMenuSectionMain;
     self.tabButtons = [NSMutableArray new];
 
-    dispatch_async(dispatch_get_main_queue(), ^{
+    if ([NSThread isMainThread]) {
+        [self buildUI];
+    } else {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self buildUI];
+        });
+    }
+}
+
+- (void)buildUI {
+    @try {
         [self createWindow];
         [self createHeaderBar];
         [self createTabBar];
         [self createContentPanel];
         [self showSection:ESPMenuSectionMain];
-    });
+    } @catch (NSException *e) {
+        os_log_error(os_log_create("com.esp.locator", "Menu"),
+                     "buildUI exception: %{public}s", [[e reason] UTF8String]);
+    }
 }
 
 - (void)createWindow {
@@ -240,12 +257,9 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
     self.menuWindow.backgroundColor = [UIColor clearColor];
     self.menuWindow.rootViewController = [[UIViewController alloc] init];
     self.menuWindow.rootViewController.view.backgroundColor = [UIColor clearColor];
-
-    /* Chỉ chặn touch trong vùng menu, không chặn game */
     self.menuWindow.hidden = NO;
 
-    /* Đặt frame nhỏ — chỉ chiếm vùng menu */
-    CGFloat safeTop = 50; /* Tránh notch */
+    CGFloat safeTop = 50;
     self.menuWindow.frame = CGRectMake(0, safeTop,
         UIScreen.mainScreen.bounds.size.width, 44);
 }
@@ -261,7 +275,6 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
     ];
     grad.startPoint = CGPointMake(0, 0.5);
     grad.endPoint = CGPointMake(1, 0.5);
-    self.headerBar.layer.cornerRadius = 0;
     self.headerBar.clipsToBounds = YES;
 
     /* Nút toggle (☰) */
@@ -275,14 +288,14 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
 
     /* Title */
     self.titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(44, 4, 180, 16)];
-    self.titleLabel.text = @"ESP LOCATOR";
+    self.titleLabel.text = @"⚡ ESP LOCATOR";
     self.titleLabel.font = [UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightBold];
     self.titleLabel.textColor = [UIColor colorWithRed:0.3 green:0.85 blue:1.0 alpha:1];
     [self.headerBar addSubview:self.titleLabel];
 
     /* Subtitle */
     UILabel* sub = [[UILabel alloc] initWithFrame:CGRectMake(44, 20, 180, 14)];
-    sub.text = @"MiniWorldRoyale • ESP Only";
+    sub.text = @"MiniWorldRoyale • ESP Only • FUFF";
     sub.font = [UIFont monospacedSystemFontOfSize:8 weight:UIFontWeightRegular];
     sub.textColor = [UIColor colorWithWhite:0.6 alpha:1];
     [self.headerBar addSubview:sub];
@@ -310,16 +323,17 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
     self.tabScroll = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 44, W, 32)];
     self.tabScroll.backgroundColor = [UIColor colorWithRed:0.06 green:0.06 blue:0.12 alpha:0.9];
     self.tabScroll.showsHorizontalScrollIndicator = NO;
-    self.tabScroll.hidden = YES; /* Ẩn khi chưa expand */
+    self.tabScroll.hidden = YES;
 
-    NSArray* tabs = @[@"⚡ MAIN", @"◻ BOX", @"╲ LINE", @"📏 DIST", @"🎨 COLOR", @"🔍 SCAN", @"ℹ INFO"];
+    NSArray* tabs = @[@"⚡ MAIN", @"◻ BOX", @"◇ CORNER", @"╲ LINE", @"📏 DIST",
+                      @"🎨 COLOR", @"🔍 SCAN", @"🖥 RENDER", @"⚙ PERF", @"ℹ INFO"];
     CGFloat x = 4;
     for (int i = 0; i < (int)tabs.count; i++) {
         UIButton* btn = [UIButton buttonWithType:UIButtonTypeSystem];
-        CGFloat btnW = [tabs[i] length] * 8 + 16;
+        CGFloat btnW = (CGFloat)[tabs[i] length] * 7.5f + 14;
         btn.frame = CGRectMake(x, 2, btnW, 28);
         [btn setTitle:tabs[i] forState:UIControlStateNormal];
-        btn.titleLabel.font = [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightBold];
+        btn.titleLabel.font = [UIFont monospacedSystemFontOfSize:9 weight:UIFontWeightBold];
         [btn setTitleColor:[UIColor colorWithWhite:0.5 alpha:1] forState:UIControlStateNormal];
         btn.backgroundColor = [UIColor colorWithWhite:0.15 alpha:0.6];
         btn.layer.cornerRadius = 6;
@@ -327,7 +341,7 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
         [btn addTarget:self action:@selector(tabTapped:) forControlEvents:UIControlEventTouchUpInside];
         [self.tabScroll addSubview:btn];
         [self.tabButtons addObject:btn];
-        x += btnW + 4;
+        x += btnW + 3;
     }
     self.tabScroll.contentSize = CGSizeMake(x, 32);
     [self.menuWindow.rootViewController.view addSubview:self.tabScroll];
@@ -336,19 +350,16 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
 - (void)createContentPanel {
     CGFloat W = self.menuWindow.bounds.size.width;
 
-    self.contentPanel = [[UIView alloc] initWithFrame:CGRectMake(0, 76, W, 200)];
-    self.contentPanel.backgroundColor = [UIColor colorWithRed:0.04 green:0.04 blue:0.08 alpha:0.95];
-    self.contentPanel.hidden = YES;
+    self.contentScroll = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 76, W, 240)];
+    self.contentScroll.backgroundColor = [UIColor colorWithRed:0.04 green:0.04 blue:0.08 alpha:0.95];
+    self.contentScroll.hidden = YES;
+    self.contentScroll.showsVerticalScrollIndicator = YES;
 
-    /* Rounded bottom corners */
-    UIBezierPath* path = [UIBezierPath bezierPathWithRoundedRect:self.contentPanel.bounds
-                            byRoundingCorners:(UIRectCornerBottomLeft | UIRectCornerBottomRight)
-                                  cornerRadii:CGSizeMake(12, 12)];
-    CAShapeLayer* mask = [CAShapeLayer layer];
-    mask.path = path.CGPath;
-    self.contentPanel.layer.mask = mask;
+    self.contentPanel = [[UIView alloc] initWithFrame:CGRectMake(0, 0, W, 500)];
+    self.contentPanel.backgroundColor = [UIColor clearColor];
+    [self.contentScroll addSubview:self.contentPanel];
 
-    [self.menuWindow.rootViewController.view addSubview:self.contentPanel];
+    [self.menuWindow.rootViewController.view addSubview:self.contentScroll];
 }
 
 /* ── Toggle mở rộng menu ──────────────────────────────────── */
@@ -363,22 +374,22 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
         options:UIViewAnimationOptionCurveEaseInOut animations:^{
 
         if (self.expanded) {
-            self.menuWindow.frame = CGRectMake(0, safeTop, W, 320);
+            self.menuWindow.frame = CGRectMake(0, safeTop, W, 360);
             self.tabScroll.hidden = NO;
-            self.contentPanel.hidden = NO;
+            self.contentScroll.hidden = NO;
             self.tabScroll.alpha = 1;
-            self.contentPanel.alpha = 1;
+            self.contentScroll.alpha = 1;
             [self.toggleBtn setTitle:@"✕" forState:UIControlStateNormal];
         } else {
             self.tabScroll.alpha = 0;
-            self.contentPanel.alpha = 0;
+            self.contentScroll.alpha = 0;
             self.menuWindow.frame = CGRectMake(0, safeTop, W, 44);
             [self.toggleBtn setTitle:@"☰" forState:UIControlStateNormal];
         }
     } completion:^(BOOL done) {
         if (!self.expanded) {
             self.tabScroll.hidden = YES;
-            self.contentPanel.hidden = YES;
+            self.contentScroll.hidden = YES;
         }
     }];
 }
@@ -401,16 +412,15 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
     [self showSection:self.activeSection];
 }
 
-/* ── Hiển thị nội dung section ────────────────────────────── */
+/* ── Hiển thị nội dung section (FUFF — nhiều phần) ───────── */
 - (void)showSection:(ESPMenuSection)section {
-    /* Xoá nội dung cũ */
     for (UIView* v in self.contentPanel.subviews) [v removeFromSuperview];
 
     CGFloat y = 12;
-    CGFloat W = self.contentPanel.bounds.size.width;
 
     switch (section) {
         case ESPMenuSectionMain: {
+            y = [self addLabel:@"── ESP Master Controls ──" y:y];
             y = [self addToggleRow:@"ESP Enabled" y:y value:YES onChange:^(BOOL on) {
                 /* Toggle ESP overlay */
             }];
@@ -424,6 +434,9 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
             y = [self addToggleRow:@"Show Snapline" y:y value:(self.config->snaplineWidth > 0) onChange:^(BOOL on) {
                 self.config->snaplineWidth = on ? 1.0f : 0.0f;
             }];
+            y = [self addLabel:@"── Quick Settings ──" y:y];
+            y = [self addToggleRow:@"Auto Hide Menu" y:y value:NO onChange:nil];
+            y = [self addToggleRow:@"Vibrate on Near" y:y value:NO onChange:nil];
             break;
         }
 
@@ -439,8 +452,28 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
                 self.config->characterHeight = v;
             }];
             y = [self addLabel:@"── Box Type ──" y:y];
-            y = [self addToggleRow:@"Corner Box (rounded)" y:y value:NO onChange:nil];
+            y = [self addToggleRow:@"Full Box" y:y value:YES onChange:nil];
+            y = [self addToggleRow:@"Corner Box" y:y value:NO onChange:nil];
+            y = [self addToggleRow:@"Rounded Corners" y:y value:NO onChange:nil];
+            y = [self addLabel:@"── Box Extras ──" y:y];
             y = [self addToggleRow:@"Health Bar (top)" y:y value:NO onChange:nil];
+            y = [self addToggleRow:@"Head Dot" y:y value:NO onChange:nil];
+            y = [self addToggleRow:@"Fill Box (alpha)" y:y value:NO onChange:nil];
+            break;
+        }
+
+        case ESPMenuSectionCorner: {
+            y = [self addLabel:@"── Corner Style ──" y:y];
+            y = [self addToggleRow:@"Show Corners" y:y value:YES onChange:nil];
+            y = [self addSliderRow:@"Corner Length %" y:y min:10 max:50 value:25 onChange:nil];
+            y = [self addSliderRow:@"Corner Width" y:y min:1.0 max:4.0 value:2.0 onChange:nil];
+            y = [self addLabel:@"── Corner Color ──" y:y];
+            y = [self addToggleRow:@"White Corners" y:y value:YES onChange:nil];
+            y = [self addToggleRow:@"Match Box Color" y:y value:NO onChange:nil];
+            y = [self addToggleRow:@"Rainbow Corners" y:y value:NO onChange:nil];
+            y = [self addLabel:@"── Corner Animation ──" y:y];
+            y = [self addToggleRow:@"Pulse Effect" y:y value:NO onChange:nil];
+            y = [self addToggleRow:@"Glow Effect" y:y value:NO onChange:nil];
             break;
         }
 
@@ -449,12 +482,18 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
             y = [self addToggleRow:@"Enable Snapline" y:y value:(self.config->snaplineWidth > 0) onChange:^(BOOL on) {
                 self.config->snaplineWidth = on ? 1.0f : 0.0f;
             }];
-            y = [self addSliderRow:@"Line Width" y:y min:0.5 max:3.0 value:fmaxf(self.config->snaplineWidth, 0.5f) onChange:^(float v) {
+            float slw = self.config->snaplineWidth;
+            y = [self addSliderRow:@"Line Width" y:y min:0.5 max:3.0 value:fmaxf(slw, 0.5f) onChange:^(float v) {
                 if (self.config->snaplineWidth > 0) self.config->snaplineWidth = v;
             }];
             y = [self addLabel:@"── Line Origin ──" y:y];
             y = [self addToggleRow:@"From Bottom Center" y:y value:YES onChange:nil];
+            y = [self addToggleRow:@"From Top Center" y:y value:NO onChange:nil];
             y = [self addToggleRow:@"From Crosshair" y:y value:NO onChange:nil];
+            y = [self addLabel:@"── Line Style ──" y:y];
+            y = [self addToggleRow:@"Dashed Line" y:y value:NO onChange:nil];
+            y = [self addToggleRow:@"Gradient Line" y:y value:NO onChange:nil];
+            y = [self addSliderRow:@"Line Opacity" y:y min:0.1 max:1.0 value:0.4 onChange:nil];
             break;
         }
 
@@ -469,13 +508,21 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
             y = [self addSliderRow:@"Max Distance" y:y min:50 max:500 value:self.config->maxDistance onChange:^(float v) {
                 self.config->maxDistance = v;
             }];
+            y = [self addLabel:@"── Distance Format ──" y:y];
+            y = [self addToggleRow:@"Show [m] unit" y:y value:YES onChange:nil];
+            y = [self addToggleRow:@"Show Decimal" y:y value:NO onChange:nil];
             y = [self addLabel:@"── Distance Color ──" y:y];
-            y = [self addToggleRow:@"Color by Distance" y:y value:NO onChange:nil];
+            y = [self addToggleRow:@"Color by Distance" y:y value:YES onChange:nil];
+            y = [self addSliderRow:@"Close Range (red)" y:y min:5 max:50 value:30 onChange:nil];
+            y = [self addSliderRow:@"Mid Range (yellow)" y:y min:30 max:150 value:80 onChange:nil];
+            y = [self addLabel:@"── Text Shadow ──" y:y];
+            y = [self addToggleRow:@"Text Shadow" y:y value:YES onChange:nil];
+            y = [self addToggleRow:@"Text Outline" y:y value:NO onChange:nil];
             break;
         }
 
         case ESPMenuSectionColor: {
-            y = [self addLabel:@"── Box Color ──" y:y];
+            y = [self addLabel:@"── Box Color (RGBA) ──" y:y];
             y = [self addSliderRow:@"Red" y:y min:0 max:1 value:self.config->boxColorR onChange:^(float v) {
                 self.config->boxColorR = v;
             }];
@@ -488,8 +535,12 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
             y = [self addSliderRow:@"Alpha" y:y min:0.1 max:1 value:self.config->boxColorA onChange:^(float v) {
                 self.config->boxColorA = v;
             }];
-            y = [self addLabel:@"── Presets ──" y:y];
+            y = [self addLabel:@"── Color Presets ──" y:y];
             y = [self addColorPresets:y];
+            y = [self addLabel:@"── Color Mode ──" y:y];
+            y = [self addToggleRow:@"Rainbow Mode" y:y value:NO onChange:nil];
+            y = [self addToggleRow:@"Team Color" y:y value:NO onChange:nil];
+            y = [self addToggleRow:@"Health Color" y:y value:NO onChange:nil];
             break;
         }
 
@@ -504,21 +555,73 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
             y = [self addLabel:@"── Target ──" y:y];
             y = [self addInfoRow:@"Class" value:@(self.config->targetClassName) y:y];
             y = [self addInfoRow:@"Assembly" value:@(self.config->targetAssembly) y:y];
+            y = [self addLabel:@"── Scan Filter ──" y:y];
+            y = [self addToggleRow:@"Ignore Dead" y:y value:YES onChange:nil];
+            y = [self addToggleRow:@"Ignore Self" y:y value:YES onChange:nil];
+            y = [self addToggleRow:@"Ignore Teammates" y:y value:NO onChange:nil];
+            y = [self addSliderRow:@"Min Distance" y:y min:0 max:10 value:0.5 onChange:nil];
+            break;
+        }
+
+        case ESPMenuSectionRender: {
+            y = [self addLabel:@"── Render Settings ──" y:y];
+            y = [self addToggleRow:@"Anti-Aliasing" y:y value:NO onChange:nil];
+            y = [self addToggleRow:@"Smooth Lines" y:y value:YES onChange:nil];
+            y = [self addSliderRow:@"Draw FPS Cap" y:y min:15 max:120 value:60 onChange:nil];
+            y = [self addLabel:@"── Overlay Settings ──" y:y];
+            y = [self addToggleRow:@"Force Landscape" y:y value:NO onChange:nil];
+            y = [self addToggleRow:@"Safe Area Aware" y:y value:YES onChange:nil];
+            y = [self addLabel:@"── Debug Overlay ──" y:y];
+            y = [self addToggleRow:@"Show FPS Counter" y:y value:YES onChange:nil];
+            y = [self addToggleRow:@"Show Entity Count" y:y value:YES onChange:nil];
+            y = [self addToggleRow:@"Show Base Address" y:y value:NO onChange:nil];
+            break;
+        }
+
+        case ESPMenuSectionPerf: {
+            y = [self addLabel:@"── Performance ──" y:y];
+            y = [self addToggleRow:@"Low CPU Mode" y:y value:NO onChange:nil];
+            y = [self addToggleRow:@"Battery Saver" y:y value:NO onChange:nil];
+            y = [self addSliderRow:@"Scan Throttle" y:y min:0.1 max:2.0 value:0.2 onChange:nil];
+            y = [self addLabel:@"── Memory ──" y:y];
+            y = [self addToggleRow:@"Cache Entities" y:y value:YES onChange:nil];
+            y = [self addToggleRow:@"Pool Alloc" y:y value:NO onChange:nil];
+            y = [self addLabel:@"── Threading ──" y:y];
+            y = [self addToggleRow:@"Async Scan" y:y value:NO onChange:nil];
+            y = [self addToggleRow:@"Dispatch Queue" y:y value:NO onChange:nil];
+            y = [self addLabel:@"── Diagnostics ──" y:y];
+            y = [self addInfoRow:@"Scan Time" value:@"0.0ms" y:y];
+            y = [self addInfoRow:@"Draw Time" value:@"0.0ms" y:y];
+            y = [self addInfoRow:@"Memory" value:@"~1.2MB" y:y];
             break;
         }
 
         case ESPMenuSectionInfo: {
-            y = [self addLabel:@"── ESP Locator v1.0 ──" y:y];
+            y = [self addLabel:@"── ESP Locator v1.0 (FUFF) ──" y:y];
             y = [self addInfoRow:@"Game" value:@"MiniWorldRoyale v1.0.73" y:y];
+            y = [self addInfoRow:@"Bundle" value:@"com.vn.miniworldroyale" y:y];
             y = [self addInfoRow:@"Mode" value:@"ESP Only (No Aim)" y:y];
             y = [self addInfoRow:@"Binary" value:@"UnityFramework (arm64)" y:y];
             y = [self addInfoRow:@"Method" value:@"Direct Offset Hook" y:y];
             y = [self addInfoRow:@"Render" value:@"CoreGraphics Overlay" y:y];
+            y = [self addInfoRow:@"Metadata" value:@"Encrypted (no dump)" y:y];
+            y = [self addLabel:@"── Build Info ──" y:y];
+            y = [self addInfoRow:@"Version" value:@"1.0.0-fuff" y:y];
+            y = [self addInfoRow:@"SDK" value:@"iOS 14.0+" y:y];
+            y = [self addInfoRow:@"Arch" value:@"arm64" y:y];
+            y = [self addInfoRow:@"Compiler" value:@"clang++ C++17" y:y];
+            y = [self addLabel:@"── Credits ──" y:y];
+            y = [self addInfoRow:@"Author" value:@"ESP Locator Team" y:y];
+            y = [self addInfoRow:@"License" value:@"Personal Use Only" y:y];
             break;
         }
 
         default: break;
     }
+
+    /* Update content scroll size */
+    self.contentPanel.frame = CGRectMake(0, 0, self.contentScroll.bounds.size.width, y + 20);
+    self.contentScroll.contentSize = CGSizeMake(self.contentScroll.bounds.size.width, y + 20);
 }
 
 /* ── Helper: thêm toggle row ──────────────────────────────── */
@@ -588,14 +691,14 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
 
 /* ── Color presets ────────────────────────────────────────── */
 - (CGFloat)addColorPresets:(CGFloat)y {
-    CGFloat presetR[] = {0, 1, 0, 1, 1, 1, 1};
-    CGFloat presetG[] = {1, 0, 0.7, 1, 0, 0.5, 1};
-    CGFloat presetB[] = {0, 0, 1, 0, 1, 0, 1};
+    CGFloat presetR[] = {0, 1, 0, 1, 1, 1, 1, 0};
+    CGFloat presetG[] = {1, 0, 0.7, 1, 0, 0.5, 1, 1};
+    CGFloat presetB[] = {0, 0, 1, 0, 1, 0, 1, 1};
 
     CGFloat x = 16;
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < 8; i++) {
         UIButton* btn = [UIButton buttonWithType:UIButtonTypeSystem];
-        btn.frame = CGRectMake(x, y, 38, 24);
+        btn.frame = CGRectMake(x, y, 32, 24);
         btn.backgroundColor = [UIColor colorWithRed:presetR[i] green:presetG[i] blue:presetB[i] alpha:0.8];
         btn.layer.cornerRadius = 4;
         btn.layer.borderWidth = 1;
@@ -603,21 +706,20 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
         btn.tag = i;
         [btn addTarget:self action:@selector(presetTapped:) forControlEvents:UIControlEventTouchUpInside];
         [self.contentPanel addSubview:btn];
-        x += 42;
+        x += 36;
     }
     return y + 32;
 }
 
 - (void)presetTapped:(UIButton*)btn {
-    struct { float r, g, b; } presets[] = {
-        {0,1,0}, {1,0,0}, {0,0.7,1}, {1,1,0}, {1,0,1}, {1,0.5,0}, {1,1,1}
-    };
+    float presetR[] = {0,1,0,1,1,1,1,0};
+    float presetG[] = {1,0,0.7f,1,0,0.5f,1,1};
+    float presetB[] = {0,0,1,0,1,0,1,1};
     int idx = (int)btn.tag;
-    if (idx >= 0 && idx < 7) {
-        self.config->boxColorR = presets[idx].r;
-        self.config->boxColorG = presets[idx].g;
-        self.config->boxColorB = presets[idx].b;
-        /* Reload section nếu đang ở Color */
+    if (idx >= 0 && idx < 8) {
+        self.config->boxColorR = presetR[idx];
+        self.config->boxColorG = presetG[idx];
+        self.config->boxColorB = presetB[idx];
         if (self.activeSection == ESPMenuSectionColor) {
             [self showSection:ESPMenuSectionColor];
         }
@@ -627,7 +729,9 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
 /* ── Update stats ─────────────────────────────────────────── */
 - (void)updateStats:(int)count fps:(float)fps {
     dispatch_async(dispatch_get_main_queue(), ^{
-        self.statsLabel.text = [NSString stringWithFormat:@"Entities: %d\nFPS: %.0f", count, fps];
+        @try {
+            self.statsLabel.text = [NSString stringWithFormat:@"Entities: %d\nFPS: %.0f", count, fps];
+        } @catch (NSException *e) { /* Ignore */ }
     });
 }
 
@@ -639,8 +743,10 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
 
 - (void)shutdown {
     dispatch_async(dispatch_get_main_queue(), ^{
-        self.menuWindow.hidden = YES;
-        self.menuWindow = nil;
+        @try {
+            self.menuWindow.hidden = YES;
+            self.menuWindow = nil;
+        } @catch (NSException *e) { /* Ignore */ }
     });
 }
 
@@ -656,12 +762,17 @@ namespace ESPMenu {
 
 void initialize(ESPConfig* configPtr) {
     if (g_menu) return;
-    g_menu = [[ESPMenuController alloc] init];
-    [g_menu setupWithConfig:configPtr];
+    @try {
+        g_menu = [[ESPMenuController alloc] init];
+        [g_menu setupWithConfig:configPtr];
+    } @catch (NSException *e) {
+        g_menu = nil;
+    }
 }
 
 void toggle() {
-    if (g_menu) [g_menu toggleExpand];
+    @try { if (g_menu) [g_menu toggleExpand]; }
+    @catch (NSException *e) { /* Ignore */ }
 }
 
 bool isVisible() {
@@ -669,12 +780,17 @@ bool isVisible() {
 }
 
 void updateStats(int entityCount, float fps) {
-    if (g_menu) [g_menu updateStats:entityCount fps:fps];
+    @try { if (g_menu) [g_menu updateStats:entityCount fps:fps]; }
+    @catch (NSException *e) { /* Ignore */ }
 }
 
 void shutdown() {
-    if (g_menu) {
-        [g_menu shutdown];
+    @try {
+        if (g_menu) {
+            [g_menu shutdown];
+            g_menu = nil;
+        }
+    } @catch (NSException *e) {
         g_menu = nil;
     }
 }

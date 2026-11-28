@@ -2,12 +2,14 @@
  * unity_engine.mm — ESP Locator for MiniWorldRoyale
  * ═══════════════════════════════════════════════════
  * Gọi Unity Engine API trực tiếp bằng offset từ UnityFramework binary.
- * Không cần IL2CPP runtime API — nhanh hơn và ổn định hơn.
+ * Anti-crash: validate mọi function pointer trước khi gọi.
  */
 
 #import "unity_engine.h"
 #import "offsets.h"
 #import <os/log.h>
+#import <mach/vm_map.h>
+#import <mach/mach.h>
 
 static os_log_t uLog() {
     static os_log_t l = os_log_create("com.esp.locator", "Unity");
@@ -20,10 +22,23 @@ typedef float   (*fn_float_obj)(void*);
 typedef int     (*fn_int_void)(void);
 typedef bool    (*fn_bool_obj)(void*);
 typedef void*   (*fn_ptr_obj)(void*);
-typedef void*   (*fn_ptr_str)(void*);  /* Il2CppString* */
 typedef void    (*fn_void_obj_outv3)(void*, Vector3*);
 typedef void    (*fn_void_obj_v3_outv3)(void*, Vector3*, Vector3*);
 typedef void*   (*fn_find_type)(void*, bool);
+
+/* ── Kiểm tra address hợp lệ (readable) ──────────────────── */
+static bool isReadable(void *addr) {
+    if (!addr) return false;
+    vm_address_t address = (vm_address_t)addr;
+    vm_size_t size = 0;
+    vm_region_basic_info_data_64_t info;
+    mach_msg_type_number_t infoCount = VM_REGION_BASIC_INFO_COUNT_64;
+    mach_port_t object;
+    kern_return_t kr = vm_region_64(mach_task_self(), &address, &size,
+        VM_REGION_BASIC_INFO_64, (vm_region_info_t)&info, &infoCount, &object);
+    if (kr != KERN_SUCCESS) return false;
+    return (info.protection & VM_PROT_READ) && (info.protection & VM_PROT_EXECUTE);
+}
 
 /* ── Cached function pointers ─────────────────────────────── */
 static struct {
@@ -57,6 +72,18 @@ static struct {
 
 static bool g_ready = false;
 
+/* ── Safe resolve — validate trước khi lưu ───────────────── */
+template <typename T>
+static T safeGetFunc(uintptr_t offset, const char* name) {
+    T ptr = getFunc<T>(offset);
+    if (ptr && isReadable((void*)ptr)) {
+        os_log_info(uLog(), "  ✓ %{public}s @ 0x%lx", name, (unsigned long)offset);
+        return ptr;
+    }
+    os_log_error(uLog(), "  ✗ %{public}s @ 0x%lx — INVALID", name, (unsigned long)offset);
+    return nullptr;
+}
+
 namespace UnityEngine {
 
 bool initialize() {
@@ -69,40 +96,41 @@ bool initialize() {
     }
     os_log_info(uLog(), "UnityFramework base: 0x%lx", (unsigned long)base);
 
-    /* Camera */
-    g.cam_getMain        = getFunc<fn_void_void>(Offsets::Camera::get_main);
-    g.cam_getPixelWidth  = getFunc<fn_float_obj>(Offsets::Camera::get_pixelWidth);
-    g.cam_getPixelHeight = getFunc<fn_float_obj>(Offsets::Camera::get_pixelHeight);
-    g.cam_getFov         = getFunc<fn_float_obj>(Offsets::Camera::get_fieldOfView);
-    g.cam_w2s_injected   = getFunc<fn_void_obj_v3_outv3>(Offsets::Camera::WorldToScreenPoint_Injected);
+    /* Camera (critical) */
+    g.cam_getMain        = safeGetFunc<fn_void_void>(Offsets::Camera::get_main, "Camera.get_main");
+    g.cam_getPixelWidth  = safeGetFunc<fn_float_obj>(Offsets::Camera::get_pixelWidth, "Camera.get_pixelWidth");
+    g.cam_getPixelHeight = safeGetFunc<fn_float_obj>(Offsets::Camera::get_pixelHeight, "Camera.get_pixelHeight");
+    g.cam_getFov         = safeGetFunc<fn_float_obj>(Offsets::Camera::get_fieldOfView, "Camera.get_fov");
+    g.cam_w2s_injected   = safeGetFunc<fn_void_obj_v3_outv3>(Offsets::Camera::WorldToScreenPoint_Injected, "Camera.W2S");
 
-    /* Transform */
-    g.tf_getPos_injected      = getFunc<fn_void_obj_outv3>(Offsets::Transform::get_position_Injected);
-    g.tf_getLocalPos_injected = getFunc<fn_void_obj_outv3>(Offsets::Transform::get_localPosition_Injected);
+    /* Transform (critical) */
+    g.tf_getPos_injected      = safeGetFunc<fn_void_obj_outv3>(Offsets::Transform::get_position_Injected, "Transform.get_pos");
+    g.tf_getLocalPos_injected = safeGetFunc<fn_void_obj_outv3>(Offsets::Transform::get_localPosition_Injected, "Transform.get_localPos");
 
-    /* Component */
-    g.comp_getTransform  = getFunc<fn_ptr_obj>(Offsets::Component::get_transform);
-    g.comp_getGameObject = getFunc<fn_ptr_obj>(Offsets::Component::get_gameObject);
+    /* Component (critical) */
+    g.comp_getTransform  = safeGetFunc<fn_ptr_obj>(Offsets::Component::get_transform, "Component.get_transform");
+    g.comp_getGameObject = safeGetFunc<fn_ptr_obj>(Offsets::Component::get_gameObject, "Component.get_gameObject");
 
     /* GameObject */
-    g.go_getTransform       = getFunc<fn_ptr_obj>(Offsets::GameObject::get_transform);
-    g.go_getActiveSelf      = getFunc<fn_bool_obj>(Offsets::GameObject::get_activeSelf);
-    g.go_getActiveInHierarchy = getFunc<fn_bool_obj>(Offsets::GameObject::get_activeInHierarchy);
+    g.go_getTransform       = safeGetFunc<fn_ptr_obj>(Offsets::GameObject::get_transform, "GO.get_transform");
+    g.go_getActiveSelf      = safeGetFunc<fn_bool_obj>(Offsets::GameObject::get_activeSelf, "GO.get_activeSelf");
+    g.go_getActiveInHierarchy = safeGetFunc<fn_bool_obj>(Offsets::GameObject::get_activeInHierarchy, "GO.get_activeHierarchy");
 
     /* Object */
-    g.obj_findOfType = getFunc<fn_find_type>(Offsets::Object::FindObjectsOfType);
+    g.obj_findOfType = safeGetFunc<fn_find_type>(Offsets::Object::FindObjectsOfType, "Object.FindOfType");
 
     /* Screen */
-    g.screen_getWidth  = getFunc<fn_int_void>(Offsets::Screen::get_width);
-    g.screen_getHeight = getFunc<fn_int_void>(Offsets::Screen::get_height);
+    g.screen_getWidth  = safeGetFunc<fn_int_void>(Offsets::Screen::get_width, "Screen.get_width");
+    g.screen_getHeight = safeGetFunc<fn_int_void>(Offsets::Screen::get_height, "Screen.get_height");
 
-    /* CharacterController */
-    g.cc_getRadius    = getFunc<fn_float_obj>(Offsets::CharacterController::get_radius);
-    g.cc_getHeight    = getFunc<fn_float_obj>(Offsets::CharacterController::get_height);
-    g.cc_getIsGrounded = getFunc<fn_bool_obj>(Offsets::CharacterController::get_isGrounded);
-    g.cc_getVelocity  = getFunc<fn_void_obj_outv3>(Offsets::CharacterController::get_velocity_Injected);
-    g.cc_getCenter    = getFunc<fn_void_obj_outv3>(Offsets::CharacterController::get_center_Injected);
+    /* CharacterController (optional) */
+    g.cc_getRadius    = safeGetFunc<fn_float_obj>(Offsets::CharacterController::get_radius, "CC.get_radius");
+    g.cc_getHeight    = safeGetFunc<fn_float_obj>(Offsets::CharacterController::get_height, "CC.get_height");
+    g.cc_getIsGrounded = safeGetFunc<fn_bool_obj>(Offsets::CharacterController::get_isGrounded, "CC.get_isGrounded");
+    g.cc_getVelocity  = safeGetFunc<fn_void_obj_outv3>(Offsets::CharacterController::get_velocity_Injected, "CC.get_velocity");
+    g.cc_getCenter    = safeGetFunc<fn_void_obj_outv3>(Offsets::CharacterController::get_center_Injected, "CC.get_center");
 
+    /* Chỉ cần Camera.get_main + Transform.get_position + Component.get_transform */
     bool ok = g.cam_getMain && g.tf_getPos_injected && g.comp_getTransform;
     if (ok) {
         g_ready = true;
@@ -115,30 +143,39 @@ bool initialize() {
 
 bool isReady() { return g_ready; }
 
-/* ══ Camera ═══════════════════════════════════════════════ */
+/* ══ Camera (mỗi call đều check null + @try/@catch) ══════ */
 namespace Camera {
 
 void* getMain() {
-    return g.cam_getMain ? g.cam_getMain() : nullptr;
+    if (!g.cam_getMain) return nullptr;
+    @try {
+        return g.cam_getMain();
+    } @catch (NSException *e) { return nullptr; }
 }
 
 float getPixelWidth(void* cam) {
-    return (cam && g.cam_getPixelWidth) ? g.cam_getPixelWidth(cam) : 0;
+    if (!cam || !g.cam_getPixelWidth) return 0;
+    @try { return g.cam_getPixelWidth(cam); }
+    @catch (NSException *e) { return 0; }
 }
 
 float getPixelHeight(void* cam) {
-    return (cam && g.cam_getPixelHeight) ? g.cam_getPixelHeight(cam) : 0;
+    if (!cam || !g.cam_getPixelHeight) return 0;
+    @try { return g.cam_getPixelHeight(cam); }
+    @catch (NSException *e) { return 0; }
 }
 
 float getFieldOfView(void* cam) {
-    return (cam && g.cam_getFov) ? g.cam_getFov(cam) : 60.0f;
+    if (!cam || !g.cam_getFov) return 60.0f;
+    @try { return g.cam_getFov(cam); }
+    @catch (NSException *e) { return 60.0f; }
 }
 
 Vector3 worldToScreenPoint(void* cam, Vector3 worldPos) {
     Vector3 result = {0, 0, 0};
-    if (cam && g.cam_w2s_injected) {
-        g.cam_w2s_injected(cam, &worldPos, &result);
-    }
+    if (!cam || !g.cam_w2s_injected) return result;
+    @try { g.cam_w2s_injected(cam, &worldPos, &result); }
+    @catch (NSException *e) { /* return zero */ }
     return result;
 }
 
@@ -149,17 +186,17 @@ namespace Transform {
 
 Vector3 getPosition(void* tf) {
     Vector3 pos = {0, 0, 0};
-    if (tf && g.tf_getPos_injected) {
-        g.tf_getPos_injected(tf, &pos);
-    }
+    if (!tf || !g.tf_getPos_injected) return pos;
+    @try { g.tf_getPos_injected(tf, &pos); }
+    @catch (NSException *e) { /* return zero */ }
     return pos;
 }
 
 Vector3 getLocalPosition(void* tf) {
     Vector3 pos = {0, 0, 0};
-    if (tf && g.tf_getLocalPos_injected) {
-        g.tf_getLocalPos_injected(tf, &pos);
-    }
+    if (!tf || !g.tf_getLocalPos_injected) return pos;
+    @try { g.tf_getLocalPos_injected(tf, &pos); }
+    @catch (NSException *e) { /* return zero */ }
     return pos;
 }
 
@@ -169,11 +206,15 @@ Vector3 getLocalPosition(void* tf) {
 namespace Component {
 
 void* getTransform(void* comp) {
-    return (comp && g.comp_getTransform) ? g.comp_getTransform(comp) : nullptr;
+    if (!comp || !g.comp_getTransform) return nullptr;
+    @try { return g.comp_getTransform(comp); }
+    @catch (NSException *e) { return nullptr; }
 }
 
 void* getGameObject(void* comp) {
-    return (comp && g.comp_getGameObject) ? g.comp_getGameObject(comp) : nullptr;
+    if (!comp || !g.comp_getGameObject) return nullptr;
+    @try { return g.comp_getGameObject(comp); }
+    @catch (NSException *e) { return nullptr; }
 }
 
 } /* Component */
@@ -182,20 +223,25 @@ void* getGameObject(void* comp) {
 namespace GameObject {
 
 void* getTransform(void* go) {
-    return (go && g.go_getTransform) ? g.go_getTransform(go) : nullptr;
+    if (!go || !g.go_getTransform) return nullptr;
+    @try { return g.go_getTransform(go); }
+    @catch (NSException *e) { return nullptr; }
 }
 
 bool getActiveSelf(void* go) {
-    return (go && g.go_getActiveSelf) ? g.go_getActiveSelf(go) : false;
+    if (!go || !g.go_getActiveSelf) return false;
+    @try { return g.go_getActiveSelf(go); }
+    @catch (NSException *e) { return false; }
 }
 
 bool getActiveInHierarchy(void* go) {
-    return (go && g.go_getActiveInHierarchy) ? g.go_getActiveInHierarchy(go) : false;
+    if (!go || !g.go_getActiveInHierarchy) return false;
+    @try { return g.go_getActiveInHierarchy(go); }
+    @catch (NSException *e) { return false; }
 }
 
 void* find(const char* name) {
-    /* Cần Il2CppString — sẽ resolve qua IL2CPP API nếu có */
-    return nullptr; /* Placeholder — dùng FindObjectsOfType thay thế */
+    return nullptr; /* Placeholder — dùng FindObjectsOfType */
 }
 
 } /* GameObject */
@@ -205,7 +251,8 @@ namespace Object {
 
 Il2CppArray* findObjectsOfType(void* systemType) {
     if (!systemType || !g.obj_findOfType) return nullptr;
-    return (Il2CppArray*)g.obj_findOfType(systemType, false);
+    @try { return (Il2CppArray*)g.obj_findOfType(systemType, false); }
+    @catch (NSException *e) { return nullptr; }
 }
 
 } /* Object */
@@ -214,11 +261,15 @@ Il2CppArray* findObjectsOfType(void* systemType) {
 namespace Screen {
 
 int getWidth() {
-    return g.screen_getWidth ? g.screen_getWidth() : 0;
+    if (!g.screen_getWidth) return 0;
+    @try { return g.screen_getWidth(); }
+    @catch (NSException *e) { return 0; }
 }
 
 int getHeight() {
-    return g.screen_getHeight ? g.screen_getHeight() : 0;
+    if (!g.screen_getHeight) return 0;
+    @try { return g.screen_getHeight(); }
+    @catch (NSException *e) { return 0; }
 }
 
 } /* Screen */
@@ -227,26 +278,36 @@ int getHeight() {
 namespace CharCtrl {
 
 float getRadius(void* ctrl) {
-    return (ctrl && g.cc_getRadius) ? g.cc_getRadius(ctrl) : 0;
+    if (!ctrl || !g.cc_getRadius) return 0;
+    @try { return g.cc_getRadius(ctrl); }
+    @catch (NSException *e) { return 0; }
 }
 
 float getHeight(void* ctrl) {
-    return (ctrl && g.cc_getHeight) ? g.cc_getHeight(ctrl) : 0;
+    if (!ctrl || !g.cc_getHeight) return 0;
+    @try { return g.cc_getHeight(ctrl); }
+    @catch (NSException *e) { return 0; }
 }
 
 bool getIsGrounded(void* ctrl) {
-    return (ctrl && g.cc_getIsGrounded) ? g.cc_getIsGrounded(ctrl) : false;
+    if (!ctrl || !g.cc_getIsGrounded) return false;
+    @try { return g.cc_getIsGrounded(ctrl); }
+    @catch (NSException *e) { return false; }
 }
 
 Vector3 getVelocity(void* ctrl) {
     Vector3 v = {0, 0, 0};
-    if (ctrl && g.cc_getVelocity) g.cc_getVelocity(ctrl, &v);
+    if (!ctrl || !g.cc_getVelocity) return v;
+    @try { g.cc_getVelocity(ctrl, &v); }
+    @catch (NSException *e) { /* return zero */ }
     return v;
 }
 
 Vector3 getCenter(void* ctrl) {
     Vector3 c = {0, 0, 0};
-    if (ctrl && g.cc_getCenter) g.cc_getCenter(ctrl, &c);
+    if (!ctrl || !g.cc_getCenter) return c;
+    @try { g.cc_getCenter(ctrl, &c); }
+    @catch (NSException *e) { /* return zero */ }
     return c;
 }
 

@@ -3,6 +3,7 @@
  * ═══════════════════════════════════════════════════
  * Quét nhân vật bằng Unity API qua direct offset.
  * Tính toạ độ ESP trên màn hình.
+ * Anti-crash: mọi API call đều wrap @try/@catch.
  * CHỈ ESP — không aim, không hack.
  */
 
@@ -41,11 +42,13 @@ static double   g_fpsTimer     = 0;
 
 /* Il2CppClass* cho target — resolved qua IL2CPP API */
 static void* g_targetType = nullptr;
+static bool  g_targetResolveFailed = false;
 
 /* Fallback class names */
 static const char* g_fallbackClassNames[] = {
+    "CharacterController",
     "Player", "PlayerController", "NetworkPlayer",
-    "BasePlayer", "Character", "CharacterController",
+    "BasePlayer", "Character",
     "FPSPlayer", "ThirdPersonController", "PlayerMovement",
     "GamePlayer", "BattlePlayer", "CombatPlayer",
     "RoleEntity", "ActorEntity", "MWPlayer",
@@ -63,55 +66,66 @@ static double nowSeconds() {
 
 /* ── Resolve target type cho FindObjectsOfType ────────────── */
 static void* resolveTargetType() {
-    if (!IL2CPPBridge::isReady()) return nullptr;
+    if (g_targetResolveFailed) return nullptr;
 
-    const auto& api = IL2CPPBridge::api();
+    @try {
+        if (!IL2CPPBridge::isReady()) return nullptr;
 
-    /* Thử tìm assembly */
-    Il2CppImage* image = IL2CPPBridge::findImage(g_config->targetAssembly);
-    if (!image) image = IL2CPPBridge::findImage("Assembly-CSharp.dll");
-    if (!image) image = IL2CPPBridge::findImage("Assembly-CSharp");
+        const auto& api = IL2CPPBridge::api();
+        if (!api.domain_get || !api.class_from_name) return nullptr;
 
-    Il2CppClass* klass = nullptr;
+        /* Thử tìm assembly */
+        Il2CppImage* image = IL2CPPBridge::findImage(g_config->targetAssembly);
+        if (!image) image = IL2CPPBridge::findImage("Assembly-CSharp.dll");
+        if (!image) image = IL2CPPBridge::findImage("Assembly-CSharp");
 
-    if (image) {
-        /* Thử class chính */
-        klass = IL2CPPBridge::findClass(image, g_config->targetNamespace, g_config->targetClassName);
+        Il2CppClass* klass = nullptr;
 
-        /* Thử fallback */
-        if (!klass) {
-            for (int i = 0; g_fallbackClassNames[i]; i++) {
-                klass = IL2CPPBridge::findClass(image, "", g_fallbackClassNames[i]);
-                if (klass) {
-                    os_log_info(eLog(), "Fallback class: %{public}s", g_fallbackClassNames[i]);
-                    break;
+        if (image) {
+            /* Thử class chính */
+            klass = IL2CPPBridge::findClass(image, g_config->targetNamespace, g_config->targetClassName);
+
+            /* Thử fallback */
+            if (!klass) {
+                for (int i = 0; g_fallbackClassNames[i]; i++) {
+                    klass = IL2CPPBridge::findClass(image, "", g_fallbackClassNames[i]);
+                    if (klass) {
+                        os_log_info(eLog(), "Fallback class: %{public}s", g_fallbackClassNames[i]);
+                        break;
+                    }
                 }
             }
         }
-    }
 
-    if (!klass) {
-        /* Nếu metadata bị mã hoá, thử dùng CharacterController (Unity built-in) */
-        Il2CppImage* coreImg = IL2CPPBridge::findImage("UnityEngine.PhysicsModule");
-        if (!coreImg) coreImg = IL2CPPBridge::findImage("UnityEngine.PhysicsModule.dll");
-        if (coreImg) {
-            klass = IL2CPPBridge::findClass(coreImg, "UnityEngine", "CharacterController");
-            if (klass) {
-                os_log_info(eLog(), "Using CharacterController as target (encrypted metadata)");
+        if (!klass) {
+            /* Metadata bị mã hoá → thử CharacterController (Unity built-in) */
+            Il2CppImage* coreImg = IL2CPPBridge::findImage("UnityEngine.PhysicsModule");
+            if (!coreImg) coreImg = IL2CPPBridge::findImage("UnityEngine.PhysicsModule.dll");
+            if (coreImg) {
+                klass = IL2CPPBridge::findClass(coreImg, "UnityEngine", "CharacterController");
+                if (klass) {
+                    os_log_info(eLog(), "Using CharacterController as target (encrypted metadata)");
+                }
             }
         }
-    }
 
-    if (!klass) {
-        os_log_error(eLog(), "No target class found");
+        if (!klass) {
+            os_log_error(eLog(), "No target class found — marking as failed");
+            g_targetResolveFailed = true;
+            return nullptr;
+        }
+
+        /* Lấy System.Type cho FindObjectsOfType */
+        if (!api.class_get_type || !api.type_get_object) return nullptr;
+        const Il2CppType* type = api.class_get_type(klass);
+        if (!type) return nullptr;
+        Il2CppObject* typeObj = api.type_get_object(type);
+        return typeObj;
+    } @catch (NSException *e) {
+        os_log_error(eLog(), "resolveTargetType exception: %{public}s",
+                     [[e reason] UTF8String]);
         return nullptr;
     }
-
-    /* Lấy System.Type cho FindObjectsOfType */
-    const Il2CppType* type = api.class_get_type(klass);
-    if (!type) return nullptr;
-    Il2CppObject* typeObj = api.type_get_object(type);
-    return typeObj;
 }
 
 /* ── Public API ───────────────────────────────────────────── */
@@ -125,6 +139,7 @@ bool initialize(ESPConfig* config) {
     g_entities.reserve(config->maxEntities);
     g_rawEntities.reserve(config->maxEntities);
     g_lastScanTime = 0;
+    g_targetResolveFailed = false;
 
     /* Resolve target type (có thể fail nếu IL2CPP chưa sẵn sàng) */
     g_targetType = resolveTargetType();
@@ -138,6 +153,7 @@ bool initialize(ESPConfig* config) {
 bool isReady() { return g_ready; }
 
 bool needsRescan() {
+    if (!g_config) return false;
     return (nowSeconds() - g_lastScanTime) >= g_config->scanInterval;
 }
 
@@ -145,36 +161,52 @@ void scanEntities() {
     g_rawEntities.clear();
     g_lastScanTime = nowSeconds();
 
-    if (!g_targetType) {
-        g_targetType = resolveTargetType();
-        if (!g_targetType) return;
-    }
-
-    Il2CppArray* arr = UnityEngine::Object::findObjectsOfType(g_targetType);
-    if (!arr || arr->max_length == 0) return;
-
-    int count = (int)arr->max_length;
-    if (count > g_config->maxEntities) count = g_config->maxEntities;
-
-    void** elements = il2cpp_array_addr(arr);
-
-    for (int i = 0; i < count; i++) {
-        void* obj = elements[i];
-        if (!obj) continue;
-
-        void* transform = UnityEngine::Component::getTransform(obj);
-        if (!transform) {
-            void* go = UnityEngine::Component::getGameObject(obj);
-            if (go) transform = UnityEngine::GameObject::getTransform(go);
+    @try {
+        if (!g_targetType) {
+            g_targetType = resolveTargetType();
+            if (!g_targetType) return;
         }
-        if (!transform) continue;
 
-        RawEntity raw;
-        raw.object = obj;
-        raw.transform = transform;
-        raw.name[0] = 0;
+        Il2CppArray* arr = UnityEngine::Object::findObjectsOfType(g_targetType);
+        if (!arr) return;
 
-        g_rawEntities.push_back(raw);
+        /* Safe access to max_length */
+        uintptr_t arrAddr = (uintptr_t)arr;
+        if (arrAddr < 0x100000) return;
+
+        int count = (int)arr->max_length;
+        if (count <= 0 || count > 1000) return; /* Sanity check */
+        if (count > g_config->maxEntities) count = g_config->maxEntities;
+
+        void** elements = il2cpp_array_addr(arr);
+        if (!elements) return;
+
+        for (int i = 0; i < count; i++) {
+            void* obj = elements[i];
+            if (!obj) continue;
+
+            void* transform = nullptr;
+            @try {
+                transform = UnityEngine::Component::getTransform(obj);
+                if (!transform) {
+                    void* go = UnityEngine::Component::getGameObject(obj);
+                    if (go) transform = UnityEngine::GameObject::getTransform(go);
+                }
+            } @catch (NSException *e) {
+                continue;
+            }
+            if (!transform) continue;
+
+            RawEntity raw;
+            raw.object = obj;
+            raw.transform = transform;
+            raw.name[0] = 0;
+
+            g_rawEntities.push_back(raw);
+        }
+    } @catch (NSException *e) {
+        os_log_error(eLog(), "scanEntities exception: %{public}s",
+                     [[e reason] UTF8String]);
     }
 }
 
@@ -192,55 +224,63 @@ void updateScreenPositions() {
 
     if (g_rawEntities.empty()) return;
 
-    void* camera = UnityEngine::Camera::getMain();
-    if (!camera) return;
+    @try {
+        void* camera = UnityEngine::Camera::getMain();
+        if (!camera) return;
 
-    float screenW = UnityEngine::Camera::getPixelWidth(camera);
-    float screenH = UnityEngine::Camera::getPixelHeight(camera);
-    if (screenW <= 0 || screenH <= 0) return;
+        float screenW = UnityEngine::Camera::getPixelWidth(camera);
+        float screenH = UnityEngine::Camera::getPixelHeight(camera);
+        if (screenW <= 0 || screenH <= 0) return;
 
-    void* camTransform = UnityEngine::Component::getTransform(camera);
-    Vector3 camPos = camTransform
-        ? UnityEngine::Transform::getPosition(camTransform)
-        : Vector3::zero();
+        void* camTransform = UnityEngine::Component::getTransform(camera);
+        Vector3 camPos = camTransform
+            ? UnityEngine::Transform::getPosition(camTransform)
+            : Vector3::zero();
 
-    for (auto& raw : g_rawEntities) {
-        Vector3 worldPos = UnityEngine::Transform::getPosition(raw.transform);
-        if (worldPos.sqrMagnitude() < 0.001f) continue;
+        for (auto& raw : g_rawEntities) {
+            @try {
+                Vector3 worldPos = UnityEngine::Transform::getPosition(raw.transform);
+                if (worldPos.sqrMagnitude() < 0.001f) continue;
 
-        float dist = camPos.distance(worldPos);
-        if (dist > g_config->maxDistance || dist < 0.5f) continue;
+                float dist = camPos.distance(worldPos);
+                if (dist > g_config->maxDistance || dist < 0.5f) continue;
 
-        /* World to Screen: chân và đầu */
-        Vector3 feetWorld = worldPos;
-        Vector3 headWorld = {worldPos.x, worldPos.y + g_config->characterHeight, worldPos.z};
+                /* World to Screen: chân và đầu */
+                Vector3 feetWorld = worldPos;
+                Vector3 headWorld = {worldPos.x, worldPos.y + g_config->characterHeight, worldPos.z};
 
-        Vector3 feetScreen = UnityEngine::Camera::worldToScreenPoint(camera, feetWorld);
-        Vector3 headScreen = UnityEngine::Camera::worldToScreenPoint(camera, headWorld);
+                Vector3 feetScreen = UnityEngine::Camera::worldToScreenPoint(camera, feetWorld);
+                Vector3 headScreen = UnityEngine::Camera::worldToScreenPoint(camera, headWorld);
 
-        if (feetScreen.z <= 0 || headScreen.z <= 0) continue;
+                if (feetScreen.z <= 0 || headScreen.z <= 0) continue;
 
-        /* Flip Y: Unity bottom-left → iOS top-left */
-        float feetY = screenH - feetScreen.y;
-        float headY = screenH - headScreen.y;
+                /* Flip Y: Unity bottom-left → iOS top-left */
+                float feetY = screenH - feetScreen.y;
+                float headY = screenH - headScreen.y;
 
-        float boxH = fabsf(feetY - headY);
-        if (boxH < 4.0f) continue;
+                float boxH = fabsf(feetY - headY);
+                if (boxH < 4.0f) continue;
 
-        float boxW = boxH * g_config->boxWidthRatio;
+                float boxW = boxH * g_config->boxWidthRatio;
 
-        ESPEntity entity;
-        entity.screenX   = headScreen.x - boxW / 2.0f;
-        entity.screenY   = headY;
-        entity.boxWidth  = boxW;
-        entity.boxHeight = boxH;
-        entity.distance  = dist;
-        entity.worldPos  = worldPos;
-        entity.isGrounded = false;
-        entity.velocity  = 0;
-        strlcpy(entity.name, raw.name, sizeof(entity.name));
+                ESPEntity entity;
+                entity.screenX   = headScreen.x - boxW / 2.0f;
+                entity.screenY   = headY;
+                entity.boxWidth  = boxW;
+                entity.boxHeight = boxH;
+                entity.distance  = dist;
+                entity.worldPos  = worldPos;
+                entity.isGrounded = false;
+                entity.velocity  = 0;
+                strlcpy(entity.name, raw.name, sizeof(entity.name));
 
-        g_entities.push_back(entity);
+                g_entities.push_back(entity);
+            } @catch (NSException *e) {
+                continue;
+            }
+        }
+    } @catch (NSException *e) {
+        os_log_error(eLog(), "updateScreenPositions exception");
     }
 }
 
