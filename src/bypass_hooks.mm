@@ -351,7 +351,7 @@ static void hook_presentViewController(id self, SEL _cmd,
 static NSMutableSet<NSNumber*> *g_protectedViews = nil;
 static dispatch_once_t g_protectedViewsOnce;
 
-static NSMutableSet<NSNumber*>* getProtectedViews(void) {
+NSMutableSet<NSNumber*>* getProtectedViews(void) {  // non-static — shared
     dispatch_once(&g_protectedViewsOnce, ^{
         g_protectedViews = [NSMutableSet new];
     });
