@@ -407,11 +407,10 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
     for (UIView* v in self.contentPanel.subviews) [v removeFromSuperview];
 
     CGFloat y = 12;
-    CGFloat pad = 16;
     CGFloat W = self.contentPanel.bounds.size.width;
 
     switch (section) {
-        case ESPMenuSectionMain:
+        case ESPMenuSectionMain: {
             y = [self addToggleRow:@"ESP Enabled" y:y value:YES onChange:^(BOOL on) {
                 /* Toggle ESP overlay */
             }];
@@ -426,8 +425,9 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
                 self.config->snaplineWidth = on ? 1.0f : 0.0f;
             }];
             break;
+        }
 
-        case ESPMenuSectionBox:
+        case ESPMenuSectionBox: {
             y = [self addLabel:@"── Box Style ──" y:y];
             y = [self addSliderRow:@"Line Width" y:y min:0.5 max:5.0 value:self.config->lineWidth onChange:^(float v) {
                 self.config->lineWidth = v;
@@ -442,8 +442,9 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
             y = [self addToggleRow:@"Corner Box (rounded)" y:y value:NO onChange:nil];
             y = [self addToggleRow:@"Health Bar (top)" y:y value:NO onChange:nil];
             break;
+        }
 
-        case ESPMenuSectionLine:
+        case ESPMenuSectionLine: {
             y = [self addLabel:@"── Snapline ──" y:y];
             y = [self addToggleRow:@"Enable Snapline" y:y value:(self.config->snaplineWidth > 0) onChange:^(BOOL on) {
                 self.config->snaplineWidth = on ? 1.0f : 0.0f;
@@ -455,8 +456,9 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
             y = [self addToggleRow:@"From Bottom Center" y:y value:YES onChange:nil];
             y = [self addToggleRow:@"From Crosshair" y:y value:NO onChange:nil];
             break;
+        }
 
-        case ESPMenuSectionDistance:
+        case ESPMenuSectionDistance: {
             y = [self addLabel:@"── Distance Display ──" y:y];
             y = [self addToggleRow:@"Show Distance" y:y value:self.config->showDistance onChange:^(BOOL on) {
                 self.config->showDistance = on;
@@ -470,8 +472,9 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
             y = [self addLabel:@"── Distance Color ──" y:y];
             y = [self addToggleRow:@"Color by Distance" y:y value:NO onChange:nil];
             break;
+        }
 
-        case ESPMenuSectionColor:
+        case ESPMenuSectionColor: {
             y = [self addLabel:@"── Box Color ──" y:y];
             y = [self addSliderRow:@"Red" y:y min:0 max:1 value:self.config->boxColorR onChange:^(float v) {
                 self.config->boxColorR = v;
@@ -488,8 +491,9 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
             y = [self addLabel:@"── Presets ──" y:y];
             y = [self addColorPresets:y];
             break;
+        }
 
-        case ESPMenuSectionScan:
+        case ESPMenuSectionScan: {
             y = [self addLabel:@"── Scan Settings ──" y:y];
             y = [self addSliderRow:@"Scan Interval" y:y min:0.05 max:1.0 value:self.config->scanInterval onChange:^(float v) {
                 self.config->scanInterval = v;
@@ -501,8 +505,9 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
             y = [self addInfoRow:@"Class" value:@(self.config->targetClassName) y:y];
             y = [self addInfoRow:@"Assembly" value:@(self.config->targetAssembly) y:y];
             break;
+        }
 
-        case ESPMenuSectionInfo:
+        case ESPMenuSectionInfo: {
             y = [self addLabel:@"── ESP Locator v1.0 ──" y:y];
             y = [self addInfoRow:@"Game" value:@"MiniWorldRoyale v1.0.73" y:y];
             y = [self addInfoRow:@"Mode" value:@"ESP Only (No Aim)" y:y];
@@ -510,6 +515,7 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
             y = [self addInfoRow:@"Method" value:@"Direct Offset Hook" y:y];
             y = [self addInfoRow:@"Render" value:@"CoreGraphics Overlay" y:y];
             break;
+        }
 
         default: break;
     }
