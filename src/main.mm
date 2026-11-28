@@ -1,25 +1,30 @@
 /*
- * main.mm — KeyBypass v2.1 (Fixed)
+ * main.mm — KeyBypass v2.2 (Menu Activation)
  * ═══════════════════════════════════════════════════
- * Entry point.
+ * v2.2: Thêm early scanner + window hook + menu activation.
  *
- * v2.1: Thay hookNetworkClasses (NSURLProtocol giả response)
- *       bằng hookResponseParsing (hook JSON + session handler).
- *       Fix lỗi "Invalid auth response from server".
+ * Phase 1 (constructor, tức thì):
+ *   - Hook JSON parsing + NSURLSession
+ *   - Hook UserDefaults
+ *   - Hook UIWindow.addSubview (bắt key views ngay khi add)
+ *   - Start early scanner (1s delay, bắt đầu xoá key views sớm)
+ *
+ * Phase 2 (background thread, sau khi app ready):
+ *   - Hook UIViewController
+ *   - Scan & patch ObjC runtime
+ *   - Start full UI scanner
+ *   - Activate hidden menus (tìm và force-show mod menu)
  */
 
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <os/log.h>
 #import <pthread.h>
-#import <dlfcn.h>
 #import <unistd.h>
 
 #import "bypass.h"
 
 static bool g_initialized = false;
-
-#pragma mark - ═══ App Ready Check ═══
 
 static bool isAppReady() {
     @try {
@@ -31,10 +36,7 @@ static bool isAppReady() {
                 if (@available(iOS 15.0, *)) {
                     for (UIScene *scene in app.connectedScenes) {
                         if ([scene isKindOfClass:[UIWindowScene class]]) {
-                            if (((UIWindowScene *)scene).keyWindow != nil) {
-                                ready = true;
-                                return;
-                            }
+                            if (((UIWindowScene *)scene).keyWindow) { ready = true; return; }
                         }
                     }
                 }
@@ -44,13 +46,11 @@ static bool isAppReady() {
 #pragma clang diagnostic pop
             } @catch (NSException *e) { ready = false; }
         };
-        if ([NSThread isMainThread]) { check(); }
-        else { dispatch_sync(dispatch_get_main_queue(), check); }
+        if ([NSThread isMainThread]) check();
+        else dispatch_sync(dispatch_get_main_queue(), check);
         return ready;
     } @catch (NSException *e) { return false; }
 }
-
-#pragma mark - ═══ Background Init Thread ═══
 
 static void *bypassInitThread(void *arg) {
     pthread_detach(pthread_self());
@@ -66,77 +66,54 @@ static void *bypassInitThread(void *arg) {
     }
     sleep(2);
 
-    int maxRetries = 15;
-    for (int attempt = 1; attempt <= maxRetries; attempt++) {
-        BPLOG("KeyBypass: Init attempt %d/%d", attempt, maxRetries);
+    for (int attempt = 1; attempt <= 15; attempt++) {
         @autoreleasepool {
             @try {
-                if (KeyBypass::initialize()) {
-                    g_initialized = true;
-                    return NULL;
-                }
-            } @catch (NSException *e) {
-                BPERR("KeyBypass: Init exception: %{public}s",
-                      [[e reason] UTF8String]);
-            }
+                if (KeyBypass::initialize()) { g_initialized = true; return NULL; }
+            } @catch (NSException *e) {}
         }
         sleep(attempt < 3 ? 2 : (attempt < 6 ? 3 : 5));
     }
-    BPERR("KeyBypass: Failed after %d attempts", maxRetries);
+    BPERR("KeyBypass: Failed after 15 attempts");
     return NULL;
 }
-
-#pragma mark - ═══ Constructor / Destructor ═══
 
 __attribute__((constructor))
 static void keybypass_entry() {
     BPLOG("═══════════════════════════════════════════");
-    BPLOG("  KeyBypass v2.1 — Universal Menu Bypass");
-    BPLOG("  Fixed: No more fake responses");
+    BPLOG("  KeyBypass v2.2 — Universal Menu Bypass");
     BPLOG("═══════════════════════════════════════════");
 
-    /* Phase 1: Hooks tức thì (Foundation-level) */
-    @try {
-        KeyBypass::hookResponseParsing();
-        BPLOG("KeyBypass: Phase 1 — Response parsing hooks OK");
-    } @catch (NSException *e) {
-        BPERR("KeyBypass: Response hook failed");
-    }
+    /* ── Phase 1: Immediate hooks ────────────────── */
+    @try { KeyBypass::hookResponseParsing();  } @catch (NSException *e) {}
+    @try { KeyBypass::hookUserDefaults();     } @catch (NSException *e) {}
+    @try { KeyBypass::hookWindowAddSubview(); } @catch (NSException *e) {}
+    @try { KeyBypass::startEarlyScanner();    } @catch (NSException *e) {}
 
-    @try {
-        KeyBypass::hookUserDefaults();
-        BPLOG("KeyBypass: Phase 1 — UserDefaults hooks OK");
-    } @catch (NSException *e) {
-        BPERR("KeyBypass: UserDefaults hook failed");
-    }
+    BPLOG("KeyBypass: Phase 1 complete");
 
-    /* Phase 2: Background thread (cần UIKit) */
+    /* ── Phase 2: Background thread ──────────────── */
     pthread_t thread;
-    if (pthread_create(&thread, NULL, bypassInitThread, NULL) != 0) {
-        BPERR("KeyBypass: pthread_create failed");
-    }
+    pthread_create(&thread, NULL, bypassInitThread, NULL);
 }
 
 __attribute__((destructor))
-static void keybypass_exit() {
-    BPLOG("KeyBypass v2.1 unloaded");
-}
-
-#pragma mark - ═══ KeyBypass::initialize ═══
+static void keybypass_exit() { BPLOG("KeyBypass v2.2 unloaded"); }
 
 namespace KeyBypass {
 
 bool initialize() {
     if (g_initialized) return true;
 
-    @try { hookUIClasses();         BPLOG("KeyBypass: UI hooks OK");      } @catch (NSException *e) {}
-    @try { scanAndPatchRuntime();   BPLOG("KeyBypass: Runtime scan OK");  } @catch (NSException *e) {}
-    @try { startUIScanner();        BPLOG("KeyBypass: UI scanner OK");    } @catch (NSException *e) {}
+    @try { hookUIClasses();       } @catch (NSException *e) {}
+    @try { scanAndPatchRuntime(); } @catch (NSException *e) {}
+    @try { startUIScanner();      } @catch (NSException *e) {}
+
+    /* ── NEW v2.2: Activate hidden menus ─────────── */
+    @try { activateHiddenMenus(); } @catch (NSException *e) {}
 
     BPLOG("═══════════════════════════════════════════");
-    BPLOG("  KeyBypass v2.1 — ALL LAYERS ACTIVE");
-    BPLOG("  JSON ✅  Session ✅  Defaults ✅");
-    BPLOG("  UI ✅  Runtime ✅  Scanner ✅");
+    BPLOG("  KeyBypass v2.2 — ALL LAYERS ACTIVE");
     BPLOG("═══════════════════════════════════════════");
     return true;
 }
