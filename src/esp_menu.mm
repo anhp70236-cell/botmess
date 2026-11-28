@@ -582,22 +582,15 @@ typedef NS_ENUM(NSInteger, ESPMenuSection) {
 
 /* ── Color presets ────────────────────────────────────────── */
 - (CGFloat)addColorPresets:(CGFloat)y {
-    struct Preset { CGFloat r, g, b; NSString* name; };
-    Preset presets[] = {
-        {0, 1, 0, @"Green"},
-        {1, 0, 0, @"Red"},
-        {0, 0.7, 1, @"Blue"},
-        {1, 1, 0, @"Yellow"},
-        {1, 0, 1, @"Pink"},
-        {1, 0.5, 0, @"Orange"},
-        {1, 1, 1, @"White"},
-    };
+    CGFloat presetR[] = {0, 1, 0, 1, 1, 1, 1};
+    CGFloat presetG[] = {1, 0, 0.7, 1, 0, 0.5, 1};
+    CGFloat presetB[] = {0, 0, 1, 0, 1, 0, 1};
 
     CGFloat x = 16;
     for (int i = 0; i < 7; i++) {
         UIButton* btn = [UIButton buttonWithType:UIButtonTypeSystem];
         btn.frame = CGRectMake(x, y, 38, 24);
-        btn.backgroundColor = [UIColor colorWithRed:presets[i].r green:presets[i].g blue:presets[i].b alpha:0.8];
+        btn.backgroundColor = [UIColor colorWithRed:presetR[i] green:presetG[i] blue:presetB[i] alpha:0.8];
         btn.layer.cornerRadius = 4;
         btn.layer.borderWidth = 1;
         btn.layer.borderColor = [UIColor colorWithWhite:0.3 alpha:1].CGColor;

@@ -8,26 +8,7 @@
 #define UNITY_ENGINE_H
 
 #include "math_utils.h"
-#include <cstdint>
-
-/* Forward declarations */
-typedef struct Il2CppObject Il2CppObject;
-typedef struct Il2CppArray  Il2CppArray;
-typedef struct Il2CppClass  Il2CppClass;
-typedef struct Il2CppString Il2CppString;
-
-/* Il2CppArray layout */
-struct Il2CppArray {
-    void*     klass;
-    void*     monitor;
-    void*     bounds;
-    uintptr_t max_length;
-    /* void* vector[0] */
-};
-
-static inline void** il2cpp_array_addr(Il2CppArray* arr) {
-    return (void**)((uint8_t*)arr + sizeof(Il2CppArray));
-}
+#include "il2cpp_api.h"
 
 namespace UnityEngine {
 

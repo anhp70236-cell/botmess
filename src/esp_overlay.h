@@ -7,6 +7,7 @@
 #define ESP_OVERLAY_H
 
 #include "esp_config.h"
+#include "esp_engine.h"
 
 namespace ESPOverlay {
 

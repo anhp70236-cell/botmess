@@ -34,30 +34,42 @@ typedef struct MethodInfo {
 } MethodInfo;
 
 /* ── Il2CppObject layout ──────────────────────────────────────── */
+#ifndef IL2CPP_OBJECT_DEFINED
+#define IL2CPP_OBJECT_DEFINED
 struct Il2CppObject {
     void* klass;   /* Il2CppClass* */
     void* monitor;
 };
+#endif
 
 /* ── Il2CppString layout ──────────────────────────────────────── */
+#ifndef IL2CPP_STRING_DEFINED
+#define IL2CPP_STRING_DEFINED
 struct Il2CppString {
     Il2CppObject object;
     int32_t      length;
     uint16_t     chars[1]; /* UTF-16 */
 };
+#endif
 
 /* ── Il2CppArray layout ───────────────────────────────────────── */
+#ifndef IL2CPP_ARRAY_DEFINED
+#define IL2CPP_ARRAY_DEFINED
 struct Il2CppArray {
     Il2CppObject object;
     void*        bounds;      /* Il2CppArrayBounds* */
     uintptr_t    max_length;
     /* void* vector[0] — phần tử bắt đầu ngay sau max_length */
 };
+#endif
 
 /* Lấy con trỏ mảng phần tử (void**) từ Il2CppArray* */
+#ifndef IL2CPP_ARRAY_ADDR_DEFINED
+#define IL2CPP_ARRAY_ADDR_DEFINED
 static inline void** il2cpp_array_addr(Il2CppArray* arr) {
     return (void**)((uint8_t*)arr + sizeof(Il2CppArray));
 }
+#endif
 
 /* ── Function-pointer typedefs cho IL2CPP C API ───────────────── */
 typedef Il2CppDomain*    (*il2cpp_domain_get_t)(void);
