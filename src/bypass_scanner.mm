@@ -1,24 +1,103 @@
 /*
- * bypass_scanner.mm — KeyBypass v2.2 (Menu Activation)
+ * bypass_scanner.mm — KeyBypass v3.0 (Complete Rewrite)
  * ═══════════════════════════════════════════════════
- * v2.2 THÊM:
- *   ✓ hookWindowAddSubview — bắt & xoá key views ngay khi add
- *   ✓ startEarlyScanner — scan UI 1s sau constructor (không chờ)
- *   ✓ activateHiddenMenus — tìm mod menu classes, set auth=YES,
- *     gọi show methods, unhide menu views
- *   ✓ patchMenuSingletons — tìm singleton instances, set properties
- *   ✓ recursivelyUnhideMenuViews — tìm hidden views, force show
+ * Layer 6: Runtime Scanner — patch MỌI bool method trên non-system classes
+ * Layer 7: Menu Finder — tìm và force-show menu views liên tục
+ *
+ * THAY ĐỔI SO VỚI v2.x:
+ *   - Runtime: Mở rộng — patch MỌI bool method có tên auth-related
+ *     + thêm patch class methods (không chỉ instance methods)
+ *     + thêm patch properties qua KVC
+ *   - Menu Finder: Viết lại hoàn toàn:
+ *     + Scan ALL windows liên tục (không chỉ 4 lần)
+ *     + Tìm MỌI non-system views, force unhide
+ *     + Tìm singleton classes, set auth props, gọi show methods
+ *     + Chạy 20 lần trong 60 giây đầu (đủ để cover mọi load timing)
+ *     + Đánh dấu found views vào g_protectedViews
  */
 
 #import "bypass.h"
-#import <cstring>
+
+// Types from bypass_hooks.mm
+typedef void (*SetHiddenIMP)(id, SEL, BOOL);
+typedef void (*SetAlphaIMP)(id, SEL, CGFloat);
+typedef void (*RemoveFromSuperIMP)(id, SEL);
+
+// Extern from bypass_hooks.mm
+extern SetHiddenIMP orig_setHidden;
+extern SetAlphaIMP orig_setAlpha;
+extern RemoveFromSuperIMP orig_removeFromSuper;
+extern NSMutableSet<NSNumber*>* getProtectedViews(void);
 
 #pragma mark - ═══════════════════════════════════════
-#pragma mark   Runtime Class Scanner
+#pragma mark   Layer 6: Runtime Scanner
 #pragma mark - ═══════════════════════════════════════
 
 static BOOL bp_hook_return_yes(id self, SEL _cmd) { return YES; }
 static void bp_hook_return_void(id self, SEL _cmd) { }
+
+/*
+ * Kiểm tra selector name có liên quan đến auth không.
+ * v3.0: Mở rộng patterns nhiều hơn.
+ */
+static BOOL bp_isAuthSelector(const char *sn) {
+    if (!sn) return NO;
+    NSString *lower = [[NSString stringWithUTF8String:sn] lowercaseString];
+    if (!lower) return NO;
+
+    static NSArray<NSString*> *patterns;
+    static dispatch_once_t t;
+    dispatch_once(&t, ^{
+        patterns = @[
+            // isXxx patterns
+            @"isvalid", @"isauth", @"isverif", @"isactiv", @"islogin",
+            @"islicens", @"ispremium", @"ispro", @"isvip", @"isunlock",
+            @"ispaid", @"issubscri", @"isregist", @"isexpir", @"isenabl",
+            @"isblock", @"isban", @"ischeck",
+
+            // hasXxx patterns
+            @"haskey", @"hasauth", @"haslicens", @"hasaccess", @"haspremium",
+            @"hastoken", @"hassession", @"hasvip",
+
+            // checkXxx/verifyXxx patterns
+            @"checkkey", @"checkauth", @"checklicens", @"checkvalid",
+            @"checksubscri", @"checkpremium", @"checkvip", @"checkdevice",
+            @"verifykey", @"verifyauth", @"verifylicens", @"validatekey",
+            @"validateauth", @"verifyhwid", @"verifydevice",
+
+            // State patterns
+            @"authenticated", @"authorized", @"verified", @"validated",
+            @"licensed", @"activated", @"registered", @"subscribed",
+            @"keyvalid", @"keyverif", @"keycheck", @"keyauth",
+
+            // Callback patterns
+            @"onkeyverif", @"onlicensecheck", @"onverif", @"onauth",
+            @"authcallback", @"authresult", @"authsuccess",
+            @"licenseverif", @"keyverif",
+
+            // Show/Display key dialog patterns
+            @"showkeydialog", @"showlicensedialog", @"showverifydialog",
+            @"showauthdialog", @"showkeyinput", @"showkeyalert",
+            @"showlogin", @"showpremium", @"showsubscri",
+            @"requirekey", @"requirelicense", @"requireactivation",
+            @"requireauth", @"requirelogin",
+
+            // Response handling
+            @"checkauthresponse", @"validateauth", @"authresponse",
+            @"handleauthresponse", @"processauthresponse",
+            @"handlelogin", @"processlogin", @"handleverif",
+
+            // Generic
+            @"needsauth", @"needskey", @"needslicense", @"needslogin",
+            @"shouldshowkey", @"shouldshowlogin", @"shouldverify"
+        ];
+    });
+
+    for (NSString *p in patterns) {
+        if ([lower containsString:p]) return YES;
+    }
+    return NO;
+}
 
 namespace KeyBypass {
 
@@ -35,36 +114,63 @@ void scanAndPatchRuntime() {
             Class cls = classes[i];
             if (!cls) continue;
             const char *name = class_getName(cls);
-            if (!name || !bp_isNonSystemClass(name)) continue;
+            if (!name || bp_isSystemClass(name)) continue;
 
             @try {
+                // ── Instance methods ──
                 unsigned int mc = 0;
                 Method *methods = class_copyMethodList(cls, &mc);
-                if (!methods) continue;
+                if (methods) {
+                    for (unsigned int j = 0; j < mc; j++) {
+                        SEL sel = method_getName(methods[j]);
+                        const char *sn = sel_getName(sel);
+                        if (!sn || !bp_isAuthSelector(sn)) continue;
 
-                for (unsigned int j = 0; j < mc; j++) {
-                    SEL sel = method_getName(methods[j]);
-                    const char *sn = sel_getName(sel);
-                    if (!sn || !bp_isVerifySelector(sn)) continue;
+                        char rt[8] = {0};
+                        method_getReturnType(methods[j], rt, sizeof(rt));
 
-                    char rt[8] = {0};
-                    method_getReturnType(methods[j], rt, sizeof(rt));
-
-                    if (rt[0] == 'B' || rt[0] == 'c' || rt[0] == 'i' || rt[0] == 'q') {
-                        method_setImplementation(methods[j], (IMP)bp_hook_return_yes);
-                        patched++;
-                        BPLOG("KeyBypass RT: [%s %s] → YES", name, sn);
-                    } else if (rt[0] == 'v') {
-                        NSString *sl = [[NSString stringWithUTF8String:sn] lowercaseString];
-                        if ([sl containsString:@"show"]  || [sl containsString:@"present"] ||
-                            [sl containsString:@"require"]|| [sl containsString:@"display"] ||
-                            [sl containsString:@"prompt"] || [sl containsString:@"alert"]) {
-                            method_setImplementation(methods[j], (IMP)bp_hook_return_void);
+                        if (rt[0] == 'B' || rt[0] == 'c' || rt[0] == 'i' || rt[0] == 'q') {
+                            method_setImplementation(methods[j], (IMP)bp_hook_return_yes);
                             patched++;
+                            BPLOG("KeyBypass RT: [%s -%s] → YES", name, sn);
+                        } else if (rt[0] == 'v') {
+                            NSString *sl = [[NSString stringWithUTF8String:sn] lowercaseString];
+                            if ([sl containsString:@"show"]    || [sl containsString:@"present"] ||
+                                [sl containsString:@"require"] || [sl containsString:@"display"] ||
+                                [sl containsString:@"prompt"]  || [sl containsString:@"alert"]   ||
+                                [sl containsString:@"login"]   || [sl containsString:@"block"]) {
+                                method_setImplementation(methods[j], (IMP)bp_hook_return_void);
+                                patched++;
+                                BPLOG("KeyBypass RT: [%s -%s] → void (nop)", name, sn);
+                            }
                         }
                     }
+                    free(methods);
                 }
-                free(methods);
+
+                // ── Class methods ──
+                Class metaCls = object_getClass(cls);
+                if (metaCls) {
+                    unsigned int cmc = 0;
+                    Method *cMethods = class_copyMethodList(metaCls, &cmc);
+                    if (cMethods) {
+                        for (unsigned int j = 0; j < cmc; j++) {
+                            SEL sel = method_getName(cMethods[j]);
+                            const char *sn = sel_getName(sel);
+                            if (!sn || !bp_isAuthSelector(sn)) continue;
+
+                            char rt[8] = {0};
+                            method_getReturnType(cMethods[j], rt, sizeof(rt));
+
+                            if (rt[0] == 'B' || rt[0] == 'c' || rt[0] == 'i' || rt[0] == 'q') {
+                                method_setImplementation(cMethods[j], (IMP)bp_hook_return_yes);
+                                patched++;
+                                BPLOG("KeyBypass RT: [%s +%s] → YES", name, sn);
+                            }
+                        }
+                        free(cMethods);
+                    }
+                }
             } @catch (NSException *e) { continue; }
         }
         free(classes);
@@ -74,102 +180,13 @@ void scanAndPatchRuntime() {
 }
 
 #pragma mark - ═══════════════════════════════════════
-#pragma mark   UIWindow addSubview Hook
+#pragma mark   Layer 7: Menu Finder
 #pragma mark - ═══════════════════════════════════════
 
 /*
- * Hook -[UIWindow addSubview:]
- * Khi mod menu add key input view vào window → phát hiện và xoá.
- * Dùng dispatch_after để không block addSubview (tránh crash).
+ * Lấy tất cả windows
  */
-
-static BOOL isBlockingKeyView(UIView *view);  /* forward decl */
-
-static void (*orig_winAddSubview)(id, SEL, UIView*) = NULL;
-
-static void hook_winAddSubview(id self, SEL _cmd, UIView *view) {
-    /* Luôn gọi original trước */
-    if (orig_winAddSubview) orig_winAddSubview(self, _cmd, view);
-
-    if (!view) return;
-
-    /* Check async sau 0.3s — cho view load xong content */
-    __weak UIView *weakView = view;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
-        UIView *v = weakView;
-        if (!v || !v.superview) return;
-        if (isBlockingKeyView(v)) {
-            BPLOG("KeyBypass WIN: Removing key view from window [%{public}s]",
-                  [NSStringFromClass([v class]) UTF8String]);
-            v.hidden = YES;
-            [v removeFromSuperview];
-        }
-    });
-}
-
-void hookWindowAddSubview() {
-    orig_winAddSubview = (void(*)(id, SEL, UIView*))bp_swizzle_instance(
-        [UIWindow class],
-        @selector(addSubview:),
-        (IMP)hook_winAddSubview);
-    BPLOG("KeyBypass: UIWindow.addSubview hook %s",
-          orig_winAddSubview ? "OK" : "FAIL");
-}
-
-#pragma mark - ═══════════════════════════════════════
-#pragma mark   Blocking Key View Detection
-#pragma mark - ═══════════════════════════════════════
-
-static BOOL isBlockingKeyView(UIView *view) {
-    if (!view || view.hidden || view.alpha < 0.01f) return NO;
-
-    @try {
-        CGRect screenBounds = [UIScreen mainScreen].bounds;
-        CGFloat screenArea = screenBounds.size.width * screenBounds.size.height;
-        CGRect frame = view.frame;
-        CGFloat viewArea = frame.size.width * frame.size.height;
-        if (viewArea < screenArea * 0.3) return NO;
-
-        NSMutableArray<UIView*> *stack = [NSMutableArray arrayWithObject:view];
-        BOOL hasTextField = NO;
-        BOOL hasKeyText   = NO;
-
-        while (stack.count > 0) {
-            UIView *cur = stack.lastObject;
-            [stack removeLastObject];
-
-            if ([cur isKindOfClass:[UITextField class]]) {
-                hasTextField = YES;
-                UITextField *tf = (UITextField *)cur;
-                if (bp_matchesKeyPattern(tf.placeholder) || bp_matchesKeyPattern(tf.text))
-                    hasKeyText = YES;
-            }
-            if ([cur isKindOfClass:[UILabel class]]) {
-                if (bp_matchesKeyPattern(((UILabel *)cur).text)) hasKeyText = YES;
-            }
-            if ([cur isKindOfClass:[UIButton class]]) {
-                if (bp_matchesKeyPattern(((UIButton *)cur).currentTitle)) hasKeyText = YES;
-            }
-            if ([cur isKindOfClass:[UITextView class]]) {
-                if (bp_matchesKeyPattern(((UITextView *)cur).text)) hasKeyText = YES;
-            }
-
-            for (UIView *sub in cur.subviews) [stack addObject:sub];
-        }
-
-        if (hasTextField && hasKeyText) return YES;
-        if (hasKeyText && viewArea > screenArea * 0.7) return YES;
-    } @catch (NSException *e) {}
-
-    return NO;
-}
-
-#pragma mark - ═══════════════════════════════════════
-#pragma mark   Window / View Utilities
-#pragma mark - ═══════════════════════════════════════
-
-static NSArray<UIWindow*>* getAllWindows(void) {
+static NSArray<UIWindow*>* bp_getAllWindows(void) {
     NSMutableArray<UIWindow*> *all = [NSMutableArray array];
     @try {
         if (@available(iOS 15.0, *)) {
@@ -188,97 +205,68 @@ static NSArray<UIWindow*>* getAllWindows(void) {
     return all;
 }
 
-#pragma mark - ═══════════════════════════════════════
-#pragma mark   Hidden Menu View Detection & Unhiding
-#pragma mark - ═══════════════════════════════════════
-
 /*
- * Kiểm tra view ẩn có phải menu element không.
- * Criteria: hidden + non-system class + (small size OR gesture recognizers OR menu classname)
+ * Tìm tất cả non-system views trong hierarchy
  */
-static BOOL isHiddenMenuView(UIView *view) {
-    if (!view) return NO;
-    if (!view.hidden && view.alpha > 0.01f) return NO;  /* Phải đang ẩn */
+static void bp_findNonSystemViews(UIView *view, NSMutableArray<UIView*> *found, int depth) {
+    if (!view || depth > 20) return;
 
-    const char *cn = class_getName([view class]);
-    if (!cn || !bp_isNonSystemClass(cn)) return NO;
-
-    /* Menu class name → chắc chắn */
-    if (bp_isMenuClassName(cn)) return YES;
-
-    CGSize sz = view.frame.size;
-
-    /* Small view (button-like, 25-100px) + has gesture → likely menu button */
-    if (sz.width >= 25 && sz.width <= 100 && sz.height >= 25 && sz.height <= 100) {
-        if (view.gestureRecognizers.count > 0) return YES;
-        return YES;  /* Small hidden non-system view → likely menu button */
-    }
-
-    /* Medium/large view with gesture recognizers → likely menu panel */
-    if (view.gestureRecognizers.count > 0 && sz.width > 50 && sz.height > 50) {
-        return YES;
-    }
-
-    return NO;
+    @try {
+        const char *cn = class_getName([view class]);
+        if (cn && !bp_isSystemClass(cn)) {
+            [found addObject:view];
+        }
+        for (UIView *sub in view.subviews) {
+            bp_findNonSystemViews(sub, found, depth + 1);
+        }
+    } @catch (NSException *e) {}
 }
 
-static void recursivelyUnhideMenuViews(UIView *view) {
-    if (!view) return;
-
-    if (isHiddenMenuView(view)) {
-        BPLOG("KeyBypass MENU: Unhiding [%{public}s] (%.0fx%.0f)",
-              class_getName([view class]),
-              view.frame.size.width, view.frame.size.height);
-        view.hidden = NO;
-        view.alpha = 1.0f;
-        view.userInteractionEnabled = YES;
-    }
-
-    for (UIView *sub in view.subviews) {
-        recursivelyUnhideMenuViews(sub);
-    }
-}
-
-#pragma mark - ═══════════════════════════════════════
-#pragma mark   Menu Singleton Activation
-#pragma mark - ═══════════════════════════════════════
-
 /*
- * Tìm mod menu classes → lấy singleton → set auth properties → gọi show.
+ * Tìm singleton instances và set auth properties + gọi show methods
  */
-static void patchMenuSingletons(void) {
+static void bp_patchSingletons(void) {
     unsigned int classCount = 0;
     Class *classes = objc_copyClassList(&classCount);
     if (!classes) return;
 
-    /* Auth property names to set YES */
+    // Auth properties to set YES
     static NSArray<NSString*> *authProps = nil;
-    static dispatch_once_t t;
-    dispatch_once(&t, ^{
+    static dispatch_once_t t1;
+    dispatch_once(&t1, ^{
         authProps = @[
             @"isActivated", @"isVerified", @"isLicensed", @"isPremium",
             @"isVIP", @"isUnlocked", @"isAuthorized", @"isAuthenticated",
             @"keyValid", @"isKeyValid", @"activated", @"verified",
             @"licensed", @"enabled", @"isEnabled", @"unlocked",
             @"premium", @"vip", @"authorized", @"authenticated",
-            @"keyVerified", @"hasKey", @"hasValidKey"
+            @"keyVerified", @"hasKey", @"hasValidKey", @"isLogged",
+            @"isLoggedIn", @"isActive", @"isPaid", @"isSubscribed",
+            @"valid", @"active", @"paid", @"subscribed",
+            @"loggedIn", @"signedIn", @"registered"
         ];
     });
 
-    /* Singleton selectors to try */
+    // Singleton selectors
     SEL singletonSels[] = {
         @selector(sharedInstance), @selector(shared), @selector(instance),
         @selector(sharedManager), @selector(singleton), @selector(defaultInstance),
-        @selector(sharedMenu), @selector(menu), @selector(manager)
+        @selector(sharedMenu), @selector(menu), @selector(manager),
+        @selector(mainInstance), @selector(currentInstance), @selector(global),
+        @selector(getShared), @selector(getInstance), @selector(getManager)
     };
     int numSels = sizeof(singletonSels) / sizeof(singletonSels[0]);
 
-    /* Show selectors to try */
+    // Show selectors
     SEL showSels[] = {
         @selector(show), @selector(showMenu), @selector(activate),
         @selector(enable), @selector(start), @selector(setup),
         @selector(showButton), @selector(showFloatingButton),
-        @selector(createMenu), @selector(initMenu), @selector(loadMenu)
+        @selector(createMenu), @selector(initMenu), @selector(loadMenu),
+        @selector(display), @selector(open), @selector(toggle),
+        @selector(showOverlay), @selector(showPanel), @selector(present),
+        @selector(resume), @selector(restore), @selector(unhide),
+        @selector(setVisible), @selector(makeVisible), @selector(bringToFront)
     };
     int numShowSels = sizeof(showSels) / sizeof(showSels[0]);
 
@@ -288,27 +276,9 @@ static void patchMenuSingletons(void) {
         Class cls = classes[i];
         if (!cls) continue;
         const char *name = class_getName(cls);
-        if (!name || !bp_isNonSystemClass(name)) continue;
+        if (!name || bp_isSystemClass(name)) continue;
 
-        /* Phải là menu-related class HOẶC có auth-related methods */
-        BOOL isMenu = bp_isMenuClassName(name);
-        if (!isMenu) {
-            /* Kiểm tra xem class có auth-related methods không */
-            @try {
-                unsigned int mc = 0;
-                Method *methods = class_copyMethodList(cls, &mc);
-                if (methods) {
-                    for (unsigned int j = 0; j < mc && !isMenu; j++) {
-                        const char *sn = sel_getName(method_getName(methods[j]));
-                        if (sn && bp_isVerifySelector(sn)) isMenu = YES;
-                    }
-                    free(methods);
-                }
-            } @catch (NSException *e) {}
-        }
-        if (!isMenu) continue;
-
-        /* Tìm singleton instance */
+        // Tìm singleton instance
         id instance = nil;
         for (int s = 0; s < numSels; s++) {
             if ([cls respondsToSelector:singletonSels[s]]) {
@@ -320,20 +290,17 @@ static void patchMenuSingletons(void) {
         }
         if (!instance) continue;
 
-        BPLOG("KeyBypass MENU: Found singleton [%s]", name);
+        BPLOG("KeyBypass MENU: Singleton [%s]", name);
         found++;
 
-        /* Set auth properties → YES */
+        // Set auth properties → YES
         for (NSString *prop in authProps) {
             @try {
                 [instance setValue:@YES forKey:prop];
-                BPLOG("KeyBypass MENU: Set %s.%{public}s = YES", name, [prop UTF8String]);
-            } @catch (NSException *e) {
-                /* Property doesn't exist → ignore */
-            }
+            } @catch (NSException *e) { /* Property doesn't exist */ }
         }
 
-        /* Gọi show/activate methods */
+        // Gọi show/activate methods
         for (int s = 0; s < numShowSels; s++) {
             if ([instance respondsToSelector:showSels[s]]) {
                 @try {
@@ -343,189 +310,183 @@ static void patchMenuSingletons(void) {
             }
         }
 
-        /* Nếu là UIView → force unhide */
+        // Nếu là UIView → force show + protect
         if ([instance isKindOfClass:[UIView class]]) {
             UIView *v = (UIView *)instance;
             dispatch_async(dispatch_get_main_queue(), ^{
                 v.hidden = NO;
-                v.alpha = 1.0f;
+                if (orig_setAlpha) orig_setAlpha(v, @selector(setAlpha:), 1.0f);
+                else v.alpha = 1.0f;
                 v.userInteractionEnabled = YES;
-                BPLOG("KeyBypass MENU: Unhid view [%s]", name);
+                // Đánh dấu protected
+                [getProtectedViews() addObject:@((uintptr_t)v)];
             });
         }
     }
 
     free(classes);
-    BPLOG("KeyBypass MENU: Found %d menu singletons", found);
+    BPLOG("KeyBypass MENU: Found %d singletons", found);
 }
 
-#pragma mark - ═══════════════════════════════════════
-#pragma mark   activateHiddenMenus — Main Entry
-#pragma mark - ═══════════════════════════════════════
+/*
+ * Tìm và force-show non-system views trên tất cả windows
+ */
+static void bp_forceShowMenuViews(void) {
+    NSArray<UIWindow*> *windows = bp_getAllWindows();
+    NSMutableArray<UIView*> *nonSystemViews = [NSMutableArray array];
 
-void activateHiddenMenus() {
-    BPLOG("KeyBypass: Activating hidden menus...");
+    for (UIWindow *w in windows) {
+        bp_findNonSystemViews(w, nonSystemViews, 0);
+    }
 
-    /* Lần 1: ngay lập tức */
-    dispatch_async(dispatch_get_main_queue(), ^{
-        @autoreleasepool {
-            for (UIWindow *w in getAllWindows()) recursivelyUnhideMenuViews(w);
-            patchMenuSingletons();
-        }
-    });
-
-    /* Lần 2: sau 3 giây (menu có thể chưa tạo xong) */
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3*NSEC_PER_SEC),
-                   dispatch_get_main_queue(), ^{
-        @autoreleasepool {
-            for (UIWindow *w in getAllWindows()) recursivelyUnhideMenuViews(w);
-            patchMenuSingletons();
-        }
-    });
-
-    /* Lần 3: sau 8 giây */
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8*NSEC_PER_SEC),
-                   dispatch_get_main_queue(), ^{
-        @autoreleasepool {
-            for (UIWindow *w in getAllWindows()) recursivelyUnhideMenuViews(w);
-            patchMenuSingletons();
-        }
-    });
-
-    /* Lần 4: sau 15 giây (đợi game load hoàn toàn) */
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 15*NSEC_PER_SEC),
-                   dispatch_get_main_queue(), ^{
-        @autoreleasepool {
-            for (UIWindow *w in getAllWindows()) recursivelyUnhideMenuViews(w);
-            patchMenuSingletons();
-        }
-    });
-}
-
-#pragma mark - ═══════════════════════════════════════
-#pragma mark   UI Scanners (Early + Full)
-#pragma mark - ═══════════════════════════════════════
-
-static int g_scanCount = 0;
-
-static void uiScanTick(void) {
-    g_scanCount++;
-    @autoreleasepool {
+    int unhidden = 0;
+    for (UIView *view in nonSystemViews) {
         @try {
-            NSArray<UIWindow*> *windows = getAllWindows();
+            if (view.hidden || view.alpha < 0.01f) {
+                CGSize sz = view.frame.size;
+                BOOL isSmallButton = (sz.width >= 20 && sz.width <= 120 &&
+                                      sz.height >= 20 && sz.height <= 120);
+                BOOL isMediumPanel = (sz.width > 100 && sz.height > 100 &&
+                                      sz.width < 500 && sz.height < 500);
 
-            for (UIWindow *window in windows) {
-                /* Xoá blocking key views */
-                for (UIView *view in [window.subviews reverseObjectEnumerator]) {
-                    if (isBlockingKeyView(view)) {
-                        BPLOG("KeyBypass UI: Removing key view");
-                        view.hidden = YES;
-                        [view removeFromSuperview];
-                    }
+                if (isSmallButton || isMediumPanel) {
+                    const char *cn = class_getName([view class]);
+                    BPLOG("KeyBypass MENU: Force-showing [%{public}s] (%.0fx%.0f)",
+                          cn, sz.width, sz.height);
+
+                    // Bypass our own hook to actually set hidden=NO
+                    if (orig_setHidden) orig_setHidden(view, @selector(setHidden:), NO);
+                    else view.hidden = NO;
+
+                    if (orig_setAlpha) orig_setAlpha(view, @selector(setAlpha:), 1.0f);
+                    else view.alpha = 1.0f;
+
+                    view.userInteractionEnabled = YES;
+
+                    // Đánh dấu protected
+                    [getProtectedViews() addObject:@((uintptr_t)view)];
+                    unhidden++;
                 }
-
-                /* Dismiss presented key alerts/VCs */
-                UIViewController *rootVC = window.rootViewController;
-                if (!rootVC) continue;
-                UIViewController *presented = rootVC.presentedViewController;
-                while (presented) {
-                    UIViewController *next = presented.presentedViewController;
-                    if ([presented isKindOfClass:[UIAlertController class]]) {
-                        UIAlertController *alert = (UIAlertController *)presented;
-                        if (bp_matchesKeyPattern(alert.title) || bp_matchesKeyPattern(alert.message)) {
-                            [presented dismissViewControllerAnimated:NO completion:nil];
-                            break;
-                        }
-                        if (alert.textFields.count > 0) {
-                            for (UITextField *f in alert.textFields) {
-                                if (bp_matchesKeyPattern(f.placeholder)) {
-                                    [presented dismissViewControllerAnimated:NO completion:nil];
-                                    break;
-                                }
-                            }
-                        }
-                    } else if (isBlockingKeyView(presented.view)) {
-                        [presented dismissViewControllerAnimated:NO completion:nil];
-                        break;
-                    }
-                    presented = next;
-                }
-            }
-
-            /* Cũng unhide menu views mỗi lần scan */
-            if (g_scanCount % 10 == 0) {
-                for (UIWindow *w in windows) recursivelyUnhideMenuViews(w);
-            }
-
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-            UIWindow *keyWin = [UIApplication sharedApplication].keyWindow;
-#pragma clang diagnostic pop
-            for (UIWindow *window in windows) {
-                if (window == keyWin) continue;
-                if (isBlockingKeyView(window)) window.hidden = YES;
             }
         } @catch (NSException *e) {}
+    }
+
+    if (unhidden > 0) {
+        BPLOG("KeyBypass MENU: Force-showed %d views", unhidden);
     }
 }
 
 /*
- * Early scanner — bắt đầu 1s sau constructor.
- * Chạy trên main thread qua dispatch_after.
- * Mục tiêu: bắt key views TRƯỚC KHI mod menu kịp hiện.
+ * Xoá blocking key views (giữ lại từ v2.x nhưng simplied)
  */
-void startEarlyScanner() {
-    for (int delay = 1; delay <= 5; delay++) {
+static BOOL bp_isBlockingKeyView(UIView *view) {
+    if (!view || view.hidden || view.alpha < 0.01f) return NO;
+
+    @try {
+        CGRect screenBounds = [UIScreen mainScreen].bounds;
+        CGFloat screenArea = screenBounds.size.width * screenBounds.size.height;
+        CGFloat viewArea = view.frame.size.width * view.frame.size.height;
+        if (viewArea < screenArea * 0.3) return NO;
+
+        // Tìm text fields và key-related text
+        NSMutableArray<UIView*> *stack = [NSMutableArray arrayWithObject:view];
+        BOOL hasTextField = NO, hasKeyText = NO;
+
+        while (stack.count > 0) {
+            UIView *cur = stack.lastObject;
+            [stack removeLastObject];
+
+            if ([cur isKindOfClass:[UITextField class]]) {
+                hasTextField = YES;
+                UITextField *tf = (UITextField *)cur;
+                if (bp_matchesKeyPattern(tf.placeholder) || bp_matchesKeyPattern(tf.text))
+                    hasKeyText = YES;
+            }
+            if ([cur isKindOfClass:[UILabel class]]) {
+                if (bp_matchesKeyPattern(((UILabel *)cur).text)) hasKeyText = YES;
+            }
+            if ([cur isKindOfClass:[UIButton class]]) {
+                if (bp_matchesKeyPattern(((UIButton *)cur).currentTitle)) hasKeyText = YES;
+            }
+            for (UIView *sub in cur.subviews) [stack addObject:sub];
+        }
+
+        if (hasTextField && hasKeyText) return YES;
+        if (hasKeyText && viewArea > screenArea * 0.7) return YES;
+    } @catch (NSException *e) {}
+
+    return NO;
+}
+
+static void bp_removeKeyViews(void) {
+    @try {
+        NSArray<UIWindow*> *windows = bp_getAllWindows();
+        for (UIWindow *w in windows) {
+            for (UIView *v in [w.subviews reverseObjectEnumerator]) {
+                if (bp_isBlockingKeyView(v)) {
+                    BPLOG("KeyBypass KEY: Removing key view");
+                    if (orig_setHidden) orig_setHidden(v, @selector(setHidden:), YES);
+                    else v.hidden = YES;
+                    if (orig_removeFromSuper) orig_removeFromSuper(v, @selector(removeFromSuperview));
+                    else [v removeFromSuperview];
+                }
+            }
+        }
+    } @catch (NSException *e) {}
+}
+
+/*
+ * Menu Finder — Main Entry
+ * Chạy 20 lần trong 60 giây đầu, bao phủ mọi timing
+ */
+void startMenuFinder() {
+    BPLOG("KeyBypass: Starting Menu Finder (20 passes over 60s)");
+
+    // Timing: 0, 1, 2, 3, 4, 5, 7, 9, 12, 15, 18, 22, 26, 30, 35, 40, 45, 50, 55, 60
+    int delays[] = {0, 1, 2, 3, 4, 5, 7, 9, 12, 15, 18, 22, 26, 30, 35, 40, 45, 50, 55, 60};
+    int numDelays = sizeof(delays) / sizeof(delays[0]);
+
+    for (int i = 0; i < numDelays; i++) {
+        int delay = delays[i];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay * NSEC_PER_SEC),
                        dispatch_get_main_queue(), ^{
             @autoreleasepool {
+                BPLOG("KeyBypass FINDER: Pass at %ds", delay);
+
+                // 1. Xoá key views
+                bp_removeKeyViews();
+
+                // 2. Tìm và show menu views
+                bp_forceShowMenuViews();
+
+                // 3. Patch singletons (mỗi 5 giây)
+                if (delay % 5 == 0 || delay <= 5) {
+                    bp_patchSingletons();
+                }
+
+                // 4. Dismiss presented key alerts
                 @try {
-                    NSArray<UIWindow*> *windows = getAllWindows();
-                    for (UIWindow *w in windows) {
-                        for (UIView *v in [w.subviews reverseObjectEnumerator]) {
-                            if (isBlockingKeyView(v)) {
-                                BPLOG("KeyBypass EARLY: Removing key view at %ds", delay);
-                                v.hidden = YES;
-                                [v removeFromSuperview];
+                    for (UIWindow *w in bp_getAllWindows()) {
+                        UIViewController *root = w.rootViewController;
+                        if (!root) continue;
+                        UIViewController *presented = root.presentedViewController;
+                        while (presented) {
+                            UIViewController *next = presented.presentedViewController;
+                            if ([presented isKindOfClass:[UIAlertController class]]) {
+                                UIAlertController *alert = (UIAlertController *)presented;
+                                if (bp_matchesKeyPattern(alert.title) ||
+                                    bp_matchesKeyPattern(alert.message)) {
+                                    [presented dismissViewControllerAnimated:NO completion:nil];
+                                    break;
+                                }
                             }
+                            presented = next;
                         }
-                        /* Cũng thử unhide menu views sớm */
-                        recursivelyUnhideMenuViews(w);
                     }
                 } @catch (NSException *e) {}
             }
         });
     }
-    BPLOG("KeyBypass: Early scanner scheduled (1-5s)");
-}
-
-/*
- * Full scanner — bắt đầu sau khi Phase 2 init xong.
- * 0.5s interval × 60 lần, rồi 3s interval × 40 lần.
- */
-void startUIScanner() {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        @try {
-            g_scanCount = 0;
-            NSTimer *fast = [NSTimer scheduledTimerWithTimeInterval:0.5
-                                                           repeats:YES
-                                                             block:^(NSTimer *t) {
-                uiScanTick();
-                if (g_scanCount >= 60) {
-                    [t invalidate];
-                    [NSTimer scheduledTimerWithTimeInterval:3.0 repeats:YES
-                                                     block:^(NSTimer *st) {
-                        uiScanTick();
-                        if (g_scanCount >= 100) {
-                            [st invalidate];
-                            BPLOG("KeyBypass: Scanner done (%d scans)", g_scanCount);
-                        }
-                    }];
-                }
-            }];
-            [[NSRunLoop mainRunLoop] addTimer:fast forMode:NSRunLoopCommonModes];
-        } @catch (NSException *e) {}
-    });
 }
 
 } /* namespace KeyBypass */

@@ -1,11 +1,14 @@
 /*
- * bypass.h — KeyBypass v2.2 (Menu Activation)
+ * bypass.h — KeyBypass v3.0 (Complete Rewrite)
  * ═══════════════════════════════════════════════════
- * v2.2:
- *   - Thêm bp_isMenuClassName() — nhận diện class mod menu
- *   - Thêm hookWindowAddSubview() — bắt key views khi add vào window
- *   - Thêm activateHiddenMenus() — tìm và force-show menu ẩn
- *   - Thêm startEarlyScanner() — scan UI ngay 1s sau constructor
+ * v3.0: Viết lại hoàn toàn — 7 lớp bypass:
+ *   1. Network interception — patch MỌI JSON response (không chỉ auth URLs)
+ *   2. UIView protection — chặn setHidden/setAlpha/removeFromSuperview
+ *   3. Runtime method swizzle — patch MỌI bool method trên non-system classes
+ *   4. NSUserDefaults — fake stored auth state
+ *   5. UIAlertController — auto-dismiss key dialogs
+ *   6. NSURLSession — wrap completion handlers
+ *   7. Menu finder — tìm và force-show menu views
  */
 
 #ifndef BYPASS_H
@@ -17,6 +20,7 @@
 #import <objc/message.h>
 #import <os/log.h>
 #import <dlfcn.h>
+#import <cstring>
 
 #pragma mark - ═══ Logging ═══
 
@@ -55,7 +59,29 @@ static inline IMP bp_swizzle_class_method(Class cls, SEL sel, IMP newImp) {
     return origImp;
 }
 
-#pragma mark - ═══ Pattern Matching ═══
+#pragma mark - ═══ System Class Detection ═══
+
+static inline BOOL bp_isSystemClass(const char *name) {
+    if (!name || name[0] == '_' || name[0] == '\0') return YES;
+    // Các prefix framework hệ thống
+    static const char *prefixes[] = {
+        "NS","UI","CA","CG","CF","CI","CL","MK","AV","SK","SC","GK","WK",
+        "PK","HK","CN","EK","MP","AP","AS","AT","SF","SW","UN","VS","XC",
+        "OS_","MT","GC","AF","CT","CM","GL","IO","MD","ML","NW","PH","PS",
+        "QL","SL","TN","VN","CS","DM","FP","HC","IC","LA","LI","MC","NE",
+        "RA","SP","ST","TI","VS","DP","BP","Web","web","_T",
+        NULL
+    };
+    for (int i = 0; prefixes[i]; i++) {
+        size_t len = strlen(prefixes[i]);
+        if (strncmp(name, prefixes[i], len) == 0) return YES;
+    }
+    // Lọc thêm KeyBypass
+    if (strstr(name, "KeyBypass")) return YES;
+    return NO;
+}
+
+#pragma mark - ═══ Key/Auth Pattern Matching ═══
 
 static inline BOOL bp_matchesKeyPattern(NSString *text) {
     if (!text || text.length == 0) return NO;
@@ -77,12 +103,11 @@ static inline BOOL bp_matchesKeyPattern(NSString *text) {
             @"server denied", @"login failed", @"auth error",
             @"nhập key", @"nhập mã", @"kích hoạt", @"xác minh",
             @"đăng ký", @"mã kích hoạt", @"nhập code", @"nhập pass",
-            @"vui lòng nhập", @"mật khẩu", @"xác thực thất bại",
+            @"vui lòng nhập", @"mật khẩu", @"xác thực",
             @"输入密钥", @"激活码", @"验证码", @"注册码",
             @"解锁码", @"卡密", @"兑换码", @"授权码",
-            @"验证失败", @"授权失败",
             @"install dns", @"install profile", @"dns profile",
-            @"device id", @"hwid"
+            @"device id", @"hwid", @"subscription", @"premium"
         ];
     });
     for (NSString *p in patterns) {
@@ -91,27 +116,36 @@ static inline BOOL bp_matchesKeyPattern(NSString *text) {
     return NO;
 }
 
-static inline BOOL bp_isVerifyURL(NSString *urlString) {
-    if (!urlString || urlString.length == 0) return NO;
+static inline BOOL bp_isSafeHost(NSString *urlString) {
+    if (!urlString) return NO;
     NSString *lower = [urlString lowercaseString];
     static NSArray<NSString*> *safeHosts;
-    static dispatch_once_t t1;
-    dispatch_once(&t1, ^{
+    static dispatch_once_t t;
+    dispatch_once(&t, ^{
         safeHosts = @[
             @"apple.com", @"icloud.com", @"google.com", @"googleapis.com",
             @"gstatic.com", @"facebook.com", @"fbcdn.net",
             @"unity3d.com", @"unity.com", @"unityads.unity3d.com",
             @"appsflyer.com", @"adjust.com", @"firebase",
             @"crashlytics.com", @"amplitude.com", @"mixpanel.com",
-            @"sentry.io", @"bugsnag.com", @"gameanalytics.com"
+            @"sentry.io", @"bugsnag.com", @"gameanalytics.com",
+            @"admob.com", @"doubleclick.net", @"mopub.com",
+            @"branch.io", @"segment.com", @"flurry.com"
         ];
     });
     for (NSString *safe in safeHosts) {
-        if ([lower containsString:safe]) return NO;
+        if ([lower containsString:safe]) return YES;
     }
+    return NO;
+}
+
+static inline BOOL bp_isVerifyURL(NSString *urlString) {
+    if (!urlString || urlString.length == 0) return NO;
+    if (bp_isSafeHost(urlString)) return NO;
+    NSString *lower = [urlString lowercaseString];
     static NSArray<NSString*> *verifyPatterns;
-    static dispatch_once_t t2;
-    dispatch_once(&t2, ^{
+    static dispatch_once_t t;
+    dispatch_once(&t, ^{
         verifyPatterns = @[
             @"/verify", @"/check_key", @"/checkkey", @"/check-key",
             @"/auth", @"/license", @"/activate", @"/validate",
@@ -121,7 +155,9 @@ static inline BOOL bp_isVerifyURL(NSString *urlString) {
             @"verify.php", @"check.php", @"auth.php", @"key.php",
             @"license.php", @"activate.php", @"login.php",
             @"api/v1", @"api/v2", @"api/check", @"api/key",
-            @"api/auth", @"api/verify", @"api/license"
+            @"api/auth", @"api/verify", @"api/license",
+            @"pastebin", @"raw", @"paste", @"hastebin", @"ghostbin",
+            @"rentry", @"textbin"
         ];
     });
     for (NSString *p in verifyPatterns) {
@@ -130,40 +166,10 @@ static inline BOOL bp_isVerifyURL(NSString *urlString) {
     return NO;
 }
 
-static inline BOOL bp_isVerifySelector(const char *selName) {
-    if (!selName) return NO;
-    NSString *lower = [[NSString stringWithUTF8String:selName] lowercaseString];
-    if (!lower) return NO;
-    static NSArray<NSString*> *patterns;
-    static dispatch_once_t t;
-    dispatch_once(&t, ^{
-        patterns = @[
-            @"verifykey", @"validatekey", @"checklicense", @"checkkey",
-            @"isactivated", @"isverified", @"islicensed", @"ispremium",
-            @"isvip", @"isunlocked", @"isregistered", @"isauthenticated",
-            @"hasvalidkey", @"haslicense", @"keyvalid", @"licensevalid",
-            @"keyisvalid", @"iskeycorrect", @"isauthorized", @"iskeyvalid",
-            @"checkhwid", @"verifydevice", @"verifyhwid", @"devicecheck",
-            @"showkeydialog", @"showlicensedialog", @"showverifydialog",
-            @"showauthdialog", @"showkeyinput", @"showkeyalert",
-            @"requirekey", @"requirelicense", @"requireactivation",
-            @"onkeyverified", @"onlicensechecked", @"onverified",
-            @"licenseverified", @"keyverified", @"authsuccess",
-            @"checksubscription", @"verifypurchase",
-            @"checkauthresponse", @"validateauth", @"authresponse",
-            @"handleauthresponse", @"processauthresponse",
-            @"onauth", @"authcallback", @"authresult"
-        ];
-    });
-    for (NSString *p in patterns) {
-        if ([lower containsString:p]) return YES;
-    }
-    return NO;
-}
-
 static inline BOOL bp_isKeyDefaultsKey(NSString *key) {
     if (!key || key.length < 3) return NO;
     NSString *lower = [key lowercaseString];
+    // Lọc system keys
     if ([lower hasPrefix:@"com.apple."] || [lower hasPrefix:@"apple"] ||
         [lower hasPrefix:@"ns"]  || [lower hasPrefix:@"webkit"] ||
         [lower hasPrefix:@"ck"]  || [lower hasPrefix:@"pk"]  ||
@@ -202,151 +208,110 @@ static inline BOOL bp_isKeyDefaultsKey(NSString *key) {
     return NO;
 }
 
-#pragma mark - ═══ Auth Response Patching ═══
+#pragma mark - ═══ JSON Auth Patching ═══
 
-static inline BOOL bp_isAuthResponse(NSDictionary *dict) {
-    if (!dict || dict.count == 0 || dict.count > 50) return NO;
-    BOOL hasAuthKey = NO, hasFailureHint = NO;
+/*
+ * THAY ĐỔI LỚN v3.0:
+ * Không còn yêu cầu bp_isAuthResponse() (phải có CÙNG auth key + failure value).
+ * Giờ patch BẤT KỲ dictionary nào có key chứa auth-related words.
+ * An toàn hơn vì chỉ sửa VALUE, giữ nguyên KEY structure.
+ */
+
+static inline BOOL bp_hasAuthKeys(NSDictionary *dict) {
+    if (!dict || dict.count == 0 || dict.count > 100) return NO;
     for (NSString *key in dict) {
+        if (![key isKindOfClass:[NSString class]]) continue;
         NSString *kl = [key lowercaseString];
         if ([kl isEqualToString:@"verified"]  || [kl isEqualToString:@"activated"] ||
             [kl isEqualToString:@"licensed"]  || [kl isEqualToString:@"authorized"] ||
+            [kl isEqualToString:@"valid"]     || [kl isEqualToString:@"success"] ||
+            [kl isEqualToString:@"status"]    || [kl isEqualToString:@"premium"] ||
+            [kl isEqualToString:@"vip"]       || [kl isEqualToString:@"enabled"] ||
+            [kl isEqualToString:@"active"]    || [kl isEqualToString:@"unlocked"] ||
             [kl containsString:@"auth"]  || [kl containsString:@"license"] ||
             [kl containsString:@"verify"]|| [kl containsString:@"hwid"] ||
-            [kl containsString:@"key_valid"] || [kl containsString:@"activate"]) {
-            hasAuthKey = YES;
-        }
-        id value = dict[key];
-        if ([value isKindOfClass:[NSNumber class]]) {
-            if (![value boolValue] &&
-                ([kl containsString:@"valid"] || [kl containsString:@"success"] ||
-                 [kl containsString:@"verified"] || [kl containsString:@"auth"])) {
-                hasFailureHint = YES;
-            }
-            if ([value boolValue] &&
-                ([kl isEqualToString:@"error"] || [kl isEqualToString:@"expired"] ||
-                 [kl isEqualToString:@"banned"])) {
-                hasFailureHint = YES;
-            }
-        }
-        if ([value isKindOfClass:[NSString class]]) {
-            NSString *vl = [(NSString *)value lowercaseString];
-            if ([vl containsString:@"invalid"] || [vl containsString:@"expired"] ||
-                [vl containsString:@"error"]   || [vl containsString:@"failed"] ||
-                [vl containsString:@"denied"]  || [vl containsString:@"unauthorized"]) {
-                hasFailureHint = YES;
-            }
+            [kl containsString:@"key_valid"] || [kl containsString:@"activate"] ||
+            [kl containsString:@"logged"] || [kl containsString:@"access"]) {
+            return YES;
         }
     }
-    return (hasAuthKey && hasFailureHint);
+    return NO;
 }
 
 static inline void bp_patchAuthDict(NSMutableDictionary *dict) {
     for (NSString *key in dict.allKeys) {
+        if (![key isKindOfClass:[NSString class]]) continue;
         NSString *kl = [key lowercaseString];
         id value = dict[key];
+
+        // Patch nested dictionaries
         if ([value isKindOfClass:[NSDictionary class]]) {
             NSMutableDictionary *nested = [(NSDictionary *)value mutableCopy];
             bp_patchAuthDict(nested);
             dict[key] = nested;
             continue;
         }
+
+        // Boolean success fields → YES/true
         if ([kl isEqualToString:@"success"]   || [kl isEqualToString:@"verified"] ||
             [kl isEqualToString:@"activated"]  || [kl isEqualToString:@"valid"]    ||
             [kl isEqualToString:@"licensed"]   || [kl isEqualToString:@"authorized"] ||
             [kl isEqualToString:@"premium"]    || [kl isEqualToString:@"vip"]      ||
-            [kl isEqualToString:@"ok"]         || [kl containsString:@"result"]) {
+            [kl isEqualToString:@"ok"]         || [kl isEqualToString:@"active"]   ||
+            [kl isEqualToString:@"enabled"]    || [kl isEqualToString:@"unlocked"] ||
+            [kl isEqualToString:@"logged_in"]  || [kl isEqualToString:@"access"]   ||
+            [kl containsString:@"result"]      || [kl containsString:@"is_valid"]  ||
+            [kl containsString:@"is_active"]   || [kl containsString:@"is_auth"]) {
             dict[key] = [value isKindOfClass:[NSString class]] ? @"true" : @YES;
             continue;
         }
+        // Error/failure fields → NO/false
         if ([kl isEqualToString:@"error"] || [kl isEqualToString:@"expired"] ||
-            [kl isEqualToString:@"banned"]|| [kl isEqualToString:@"failed"]) {
+            [kl isEqualToString:@"banned"]|| [kl isEqualToString:@"failed"] ||
+            [kl isEqualToString:@"blocked"]) {
             dict[key] = [value isKindOfClass:[NSString class]] ? @"false" : @NO;
             continue;
         }
-        if ([kl isEqualToString:@"status"]) {
+        // Status field → "success"
+        if ([kl isEqualToString:@"status"] || [kl isEqualToString:@"state"]) {
             dict[key] = [value isKindOfClass:[NSString class]] ? @"success" : @1;
             continue;
         }
-        if ([kl isEqualToString:@"code"] || [kl isEqualToString:@"statuscode"]) {
-            dict[key] = @200; continue;
+        // Code field → 200
+        if ([kl isEqualToString:@"code"] || [kl isEqualToString:@"statuscode"] ||
+            [kl isEqualToString:@"status_code"]) {
+            dict[key] = @200;
+            continue;
         }
+        // Message → OK
         if ([kl isEqualToString:@"message"] || [kl isEqualToString:@"msg"]) {
             if ([value isKindOfClass:[NSString class]]) {
                 NSString *vl = [(NSString *)value lowercaseString];
                 if ([vl containsString:@"invalid"] || [vl containsString:@"error"] ||
-                    [vl containsString:@"failed"]  || [vl containsString:@"denied"]) {
+                    [vl containsString:@"failed"]  || [vl containsString:@"denied"] ||
+                    [vl containsString:@"wrong"]   || [vl containsString:@"bad"]) {
                     dict[key] = @"OK";
                 }
             }
             continue;
         }
-        if ([kl containsString:@"expire"]) {
+        // Expire → future
+        if ([kl containsString:@"expir"] || [kl containsString:@"expire"] ||
+            [kl containsString:@"until"]) {
             dict[key] = [value isKindOfClass:[NSString class]]
                 ? @"2099-12-31T23:59:59Z" : @4102444799;
             continue;
         }
+        // General string values containing failure words → "valid"
         if ([value isKindOfClass:[NSString class]]) {
             NSString *vl = [(NSString *)value lowercaseString];
             if ([vl containsString:@"invalid"] || [vl containsString:@"unauthorized"] ||
-                [vl containsString:@"banned"]) {
+                [vl containsString:@"banned"]  || [vl containsString:@"expired"] ||
+                [vl containsString:@"denied"]  || [vl containsString:@"failed"]) {
                 dict[key] = @"valid";
             }
         }
     }
-}
-
-#pragma mark - ═══ Menu Class Detection ═══
-
-/*
- * Kiểm tra class name có phải mod menu class không.
- * Dùng để tìm class → lấy singleton → set auth properties → show menu.
- */
-static inline BOOL bp_isMenuClassName(const char *name) {
-    if (!name) return NO;
-    NSString *lower = [[NSString stringWithUTF8String:name] lowercaseString];
-    if (!lower) return NO;
-    if ([lower hasPrefix:@"ui"] || [lower hasPrefix:@"ns"] || [lower hasPrefix:@"ca"] ||
-        [lower hasPrefix:@"_"]  || [lower hasPrefix:@"cf"] || [lower hasPrefix:@"wk"] ||
-        [lower hasPrefix:@"av"] || [lower hasPrefix:@"sk"] || [lower hasPrefix:@"gk"] ||
-        [lower hasPrefix:@"mk"] || [lower hasPrefix:@"pk"] || [lower hasPrefix:@"ck"] ||
-        [lower hasPrefix:@"os_"]|| [lower hasPrefix:@"mt"]) {
-        return NO;
-    }
-    return ([lower containsString:@"modmenu"]   || [lower containsString:@"mod_menu"]   ||
-            [lower containsString:@"cheatmenu"] || [lower containsString:@"cheat_menu"] ||
-            [lower containsString:@"hackmenu"]  || [lower containsString:@"hack_menu"]  ||
-            [lower containsString:@"floatmenu"] || [lower containsString:@"floating"]   ||
-            [lower containsString:@"menuview"]  || [lower containsString:@"menucontrol"]||
-            [lower containsString:@"menumanag"] || [lower containsString:@"menuhelper"] ||
-            [lower containsString:@"imgui"]     || [lower containsString:@"menuoverlay"]||
-            [lower containsString:@"menupatch"] || [lower containsString:@"menubutton"] ||
-            [lower containsString:@"menumain"]  || [lower containsString:@"menubase"]   ||
-            [lower containsString:@"menuloader"]|| [lower containsString:@"menusetup"]  ||
-            [lower containsString:@"iospatch"]  || [lower containsString:@"iosmenu"]    ||
-            [lower containsString:@"patchmenu"] || [lower containsString:@"gamemenu"]   ||
-            [lower containsString:@"menuhack"]  || [lower containsString:@"toolmenu"]);
-}
-
-/*
- * Kiểm tra class có vẻ liên quan đến mod/hack không (broader check).
- * Dùng cho view unhiding — an toàn hơn vì chỉ unhide, không gọi methods.
- */
-static inline BOOL bp_isNonSystemClass(const char *name) {
-    if (!name || name[0] == '_') return NO;
-    if (strncmp(name, "NS", 2) == 0 || strncmp(name, "UI", 2) == 0 ||
-        strncmp(name, "CA", 2) == 0 || strncmp(name, "CF", 2) == 0 ||
-        strncmp(name, "CG", 2) == 0 || strncmp(name, "CI", 2) == 0 ||
-        strncmp(name, "AV", 2) == 0 || strncmp(name, "SK", 2) == 0 ||
-        strncmp(name, "MK", 2) == 0 || strncmp(name, "CL", 2) == 0 ||
-        strncmp(name, "WK", 2) == 0 || strncmp(name, "GK", 2) == 0 ||
-        strncmp(name, "SC", 2) == 0 || strncmp(name, "PK", 2) == 0 ||
-        strncmp(name, "MT", 2) == 0 || strncmp(name, "OS_",3) == 0 ||
-        strncmp(name, "GC", 2) == 0 || strncmp(name, "AF", 2) == 0 ||
-        strncmp(name, "BP", 2) == 0 || strstr(name, "KeyBypass")) {
-        return NO;
-    }
-    return YES;
 }
 
 #pragma mark - ═══ Namespace ═══
@@ -354,14 +319,18 @@ static inline BOOL bp_isNonSystemClass(const char *name) {
 namespace KeyBypass {
     bool initialize(void);
 
-    void hookUIClasses(void);
-    void hookResponseParsing(void);
+    // Phase 1: Immediate hooks (trong constructor)
+    void hookJSONParsing(void);
+    void hookNSURLSession(void);
     void hookUserDefaults(void);
-    void hookWindowAddSubview(void);   /* NEW v2.2 */
-    void startUIScanner(void);
-    void startEarlyScanner(void);      /* NEW v2.2 */
+
+    // Phase 2: UI hooks (sau khi app ready)
+    void hookUIAlertController(void);
+    void hookUIViewProtection(void);
+
+    // Phase 3: Runtime + Menu
     void scanAndPatchRuntime(void);
-    void activateHiddenMenus(void);    /* NEW v2.2 */
+    void startMenuFinder(void);
 }
 
 #endif /* BYPASS_H */

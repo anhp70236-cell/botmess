@@ -1,19 +1,23 @@
 /*
- * main.mm — KeyBypass v2.2 (Menu Activation)
+ * main.mm — KeyBypass v3.0 (Complete Rewrite)
  * ═══════════════════════════════════════════════════
- * v2.2: Thêm early scanner + window hook + menu activation.
+ * Constructor chạy 3 phase:
  *
- * Phase 1 (constructor, tức thì):
- *   - Hook JSON parsing + NSURLSession
- *   - Hook UserDefaults
- *   - Hook UIWindow.addSubview (bắt key views ngay khi add)
- *   - Start early scanner (1s delay, bắt đầu xoá key views sớm)
+ * Phase 1 (NGAY LẬP TỨC trong constructor):
+ *   - Hook NSJSONSerialization — patch MỌI parsed JSON
+ *   - Hook NSURLSession — wrap completion handlers cho auth URLs
+ *   - Hook NSUserDefaults — fake auth state
+ *   → MỤC TIÊU: Chặn auth requests TRƯỚC khi mod menu gọi
  *
- * Phase 2 (background thread, sau khi app ready):
- *   - Hook UIViewController
- *   - Scan & patch ObjC runtime
- *   - Start full UI scanner
- *   - Activate hidden menus (tìm và force-show mod menu)
+ * Phase 2 (Sau khi app ready, main thread):
+ *   - Hook UIAlertController — dismiss key dialogs
+ *   - Hook UIView setHidden/setAlpha/removeFromSuperview — bảo vệ menu views
+ *   → MỤC TIÊU: Ngăn mod menu ẩn menu button
+ *
+ * Phase 3 (Background, delayed):
+ *   - Scan ObjC runtime — patch MỌI bool method trên non-system classes
+ *   - Menu finder — tìm và force-show menu views liên tục
+ *   → MỤC TIÊU: Force menu hiện bất kể auth state
  */
 
 #import <Foundation/Foundation.h>
@@ -24,7 +28,10 @@
 
 #import "bypass.h"
 
-static bool g_initialized = false;
+static bool g_phase2Done = false;
+static bool g_phase3Done = false;
+
+#pragma mark - ═══ App Ready Check ═══
 
 static bool isAppReady() {
     @try {
@@ -52,70 +59,90 @@ static bool isAppReady() {
     } @catch (NSException *e) { return false; }
 }
 
-static void *bypassInitThread(void *arg) {
-    pthread_detach(pthread_self());
-    BPLOG("KeyBypass: Phase 2 — waiting for UIKit...");
-    sleep(3);
+#pragma mark - ═══ Phase 2: UI Hooks ═══
 
+static void runPhase2(void) {
+    if (g_phase2Done) return;
+    g_phase2Done = true;
+
+    BPLOG("KeyBypass: Phase 2 — Installing UI hooks");
+    @try { KeyBypass::hookUIAlertController(); } @catch (NSException *e) {}
+    @try { KeyBypass::hookUIViewProtection();  } @catch (NSException *e) {}
+    BPLOG("KeyBypass: Phase 2 complete");
+}
+
+#pragma mark - ═══ Phase 3: Runtime + Menu ═══
+
+static void *phase3Thread(void *arg) {
+    pthread_detach(pthread_self());
+    BPLOG("KeyBypass: Phase 3 — Waiting for app ready...");
+
+    // Chờ app ready (tối đa 60s)
+    sleep(2);
     for (int i = 0; i < 30; i++) {
         if (isAppReady()) {
-            BPLOG("KeyBypass: App ready after %ds", 3 + i * 2);
+            BPLOG("KeyBypass: App ready after %ds", 2 + i * 2);
             break;
         }
         sleep(2);
     }
-    sleep(2);
 
-    for (int attempt = 1; attempt <= 15; attempt++) {
-        @autoreleasepool {
-            @try {
-                if (KeyBypass::initialize()) { g_initialized = true; return NULL; }
-            } @catch (NSException *e) {}
-        }
-        sleep(attempt < 3 ? 2 : (attempt < 6 ? 3 : 5));
+    // Đảm bảo Phase 2 đã chạy
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        runPhase2();
+    });
+
+    sleep(1);
+
+    // Runtime scan
+    @autoreleasepool {
+        @try { KeyBypass::scanAndPatchRuntime(); } @catch (NSException *e) {}
     }
-    BPERR("KeyBypass: Failed after 15 attempts");
+
+    // Menu finder
+    @autoreleasepool {
+        @try { KeyBypass::startMenuFinder(); } @catch (NSException *e) {}
+    }
+
+    g_phase3Done = true;
+    BPLOG("═══════════════════════════════════════════");
+    BPLOG("  KeyBypass v3.0 — ALL LAYERS ACTIVE");
+    BPLOG("═══════════════════════════════════════════");
     return NULL;
 }
+
+#pragma mark - ═══ Constructor ═══
 
 __attribute__((constructor))
 static void keybypass_entry() {
     BPLOG("═══════════════════════════════════════════");
-    BPLOG("  KeyBypass v2.2 — Universal Menu Bypass");
+    BPLOG("  KeyBypass v3.0 — Universal Menu Bypass");
     BPLOG("═══════════════════════════════════════════");
 
-    /* ── Phase 1: Immediate hooks ────────────────── */
-    @try { KeyBypass::hookResponseParsing();  } @catch (NSException *e) {}
-    @try { KeyBypass::hookUserDefaults();     } @catch (NSException *e) {}
-    @try { KeyBypass::hookWindowAddSubview(); } @catch (NSException *e) {}
-    @try { KeyBypass::startEarlyScanner();    } @catch (NSException *e) {}
+    /* ── Phase 1: Immediate hooks (TRƯỚC mọi thứ khác) ── */
+    @try { KeyBypass::hookJSONParsing();  } @catch (NSException *e) {}
+    @try { KeyBypass::hookNSURLSession(); } @catch (NSException *e) {}
+    @try { KeyBypass::hookUserDefaults(); } @catch (NSException *e) {}
+    BPLOG("KeyBypass: Phase 1 complete — Network/JSON/Defaults hooked");
 
-    BPLOG("KeyBypass: Phase 1 complete");
+    /* ── Phase 2: Schedule UI hooks on main thread ── */
+    dispatch_async(dispatch_get_main_queue(), ^{
+        runPhase2();
+    });
 
-    /* ── Phase 2: Background thread ──────────────── */
+    /* ── Phase 3: Background thread ── */
     pthread_t thread;
-    pthread_create(&thread, NULL, bypassInitThread, NULL);
+    pthread_create(&thread, NULL, phase3Thread, NULL);
 }
 
 __attribute__((destructor))
-static void keybypass_exit() { BPLOG("KeyBypass v2.2 unloaded"); }
+static void keybypass_exit() { BPLOG("KeyBypass v3.0 unloaded"); }
 
 namespace KeyBypass {
 
 bool initialize() {
-    if (g_initialized) return true;
-
-    @try { hookUIClasses();       } @catch (NSException *e) {}
-    @try { scanAndPatchRuntime(); } @catch (NSException *e) {}
-    @try { startUIScanner();      } @catch (NSException *e) {}
-
-    /* ── NEW v2.2: Activate hidden menus ─────────── */
-    @try { activateHiddenMenus(); } @catch (NSException *e) {}
-
-    BPLOG("═══════════════════════════════════════════");
-    BPLOG("  KeyBypass v2.2 — ALL LAYERS ACTIVE");
-    BPLOG("═══════════════════════════════════════════");
-    return true;
+    // Dùng cho compatibility — Phase 3 gọi trực tiếp
+    return g_phase3Done;
 }
 
 } /* namespace KeyBypass */

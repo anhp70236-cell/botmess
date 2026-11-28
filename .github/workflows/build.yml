@@ -171,16 +171,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v2.0.0-latest"
-          NOTES="KeyBypass v2.0 — Universal Mod Menu Key/License Bypass (arm64 iOS)
+          TAG="v3.0.0-latest"
+          NOTES="KeyBypass v3.0 — Universal Mod Menu Key/License Bypass (arm64 iOS)
 
-          **Chức năng:** Vượt qua cơ chế bắt nhập key/license của mod menu.
-
-          **Bypass layers:**
-          • 🌐 Network — Chặn request verify, trả response giả
-          • 💾 UserDefaults — Fake stored key status
-          • 🖥️ UI — Tự động dismiss alert/overlay nhập key
-          • ⚙️ Runtime — Scan & patch ObjC verification methods
+          **v3.0 — Complete Rewrite — 7 Layer Bypass:**
+          • 🌐 Layer 1: JSON Parsing — patch MỌI parsed JSON có auth keys
+          • 📡 Layer 2: NSURLSession — wrap ALL non-safe HTTP responses
+          • 💾 Layer 3: NSUserDefaults — fake stored auth state
+          • 🖥️ Layer 4: UIAlertController — auto-dismiss key dialogs
+          • 🛡️ Layer 5: UIView Protection — block setHidden/setAlpha/removeFromSuperview
+          • ⚙️ Layer 6: Runtime Scanner — patch ALL bool methods on non-system classes
+          • 🔍 Layer 7: Menu Finder — 20 passes over 60s, force-show menu views
 
           **Cách dùng:**
           1. Tải \`KeyBypass-arm64.zip\`
@@ -193,5 +194,5 @@ jobs:
             gh release delete "$TAG" -y 2>/dev/null || true
           fi
           gh release create "$TAG" KeyBypass-arm64.zip \
-            --title "KeyBypass v2.0 — Universal Bypass" \
+            --title "KeyBypass v3.0 — Universal Bypass (7 Layers)" \
             --notes "$NOTES"
