@@ -1,0 +1,209 @@
+name: Build ESP Locator Dylib
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: 'Force rebuild even if no code changes'
+        type: boolean
+        default: false
+  schedule:
+    # Retry build mỗi 30 phút nếu lần trước fail (do hết runner, v.v.)
+    - cron: '*/30 * * * *'
+
+concurrency:
+  group: build-esp-main
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  # ── Job kiểm tra có cần build lại không (cho schedule trigger) ──
+  check:
+    name: Check if rebuild needed
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.decide.outputs.should_build }}
+    steps:
+      - name: Decide whether to build
+        id: decide
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            # Chỉ build nếu lần chạy gần nhất FAIL
+            LAST_STATUS=$(gh api repos/${{ github.repository }}/actions/runs \
+              --jq '.workflow_runs | map(select(.name == "Build ESP Locator Dylib" and .event != "schedule")) | .[0].conclusion' \
+              2>/dev/null || echo "unknown")
+            if [ "$LAST_STATUS" = "failure" ] || [ "$LAST_STATUS" = "unknown" ]; then
+              echo "should_build=true" >> "$GITHUB_OUTPUT"
+              echo "Scheduled retry: last build was '$LAST_STATUS'"
+            else
+              echo "should_build=false" >> "$GITHUB_OUTPUT"
+              echo "Skipping: last build was '$LAST_STATUS'"
+            fi
+          else
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # ── Job chính: build dylib ──────────────────────────────────────
+  build:
+    name: Build arm64 iOS Dylib
+    needs: check
+    if: needs.check.outputs.should_build == 'true'
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    env:
+      DYLIB_NAME: ESPLocator
+      MIN_IOS: "14.0"
+      BUILD_DIR: build
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Check Xcode & SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Build Dylib (arm64 iphoneos)
+        id: build
+        run: |
+          set -euo pipefail
+          mkdir -p "$BUILD_DIR"
+
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+
+          # Tìm tất cả source files
+          MM_FILES=$(find src -name '*.mm' | sort)
+          C_FILES=$(find src -name '*.c' 2>/dev/null | sort)
+          ALL_FILES="$MM_FILES $C_FILES"
+
+          echo "=== Compiling sources ==="
+          echo "$ALL_FILES"
+
+          xcrun -sdk iphoneos clang++ \
+            -arch arm64 \
+            -shared \
+            -o "$BUILD_DIR/${DYLIB_NAME}.dylib" \
+            -isysroot "$SDK_PATH" \
+            -miphoneos-version-min=$MIN_IOS \
+            -std=c++17 \
+            -fobjc-arc \
+            -fmodules \
+            -O2 \
+            -DNDEBUG \
+            -framework Foundation \
+            -framework UIKit \
+            -framework CoreGraphics \
+            -framework QuartzCore \
+            -Isrc \
+            $ALL_FILES \
+            2>&1 | tee build.log
+
+          echo "=== Build successful ==="
+          file "$BUILD_DIR/${DYLIB_NAME}.dylib"
+          ls -lh "$BUILD_DIR/${DYLIB_NAME}.dylib"
+
+      - name: Retry Build with Fixes (if first attempt failed)
+        if: failure() && steps.build.outcome == 'failure'
+        run: |
+          set -euo pipefail
+          echo "=== Attempting build with relaxed settings ==="
+
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          MM_FILES=$(find src -name '*.mm' | sort)
+
+          # Thử lại với flags khác
+          xcrun -sdk iphoneos clang++ \
+            -arch arm64 \
+            -shared \
+            -o "$BUILD_DIR/${DYLIB_NAME}.dylib" \
+            -isysroot "$SDK_PATH" \
+            -miphoneos-version-min=$MIN_IOS \
+            -std=c++17 \
+            -fobjc-arc \
+            -fmodules \
+            -O1 \
+            -Wno-everything \
+            -DNDEBUG \
+            -framework Foundation \
+            -framework UIKit \
+            -framework CoreGraphics \
+            -framework QuartzCore \
+            -Isrc \
+            $MM_FILES \
+            2>&1 | tee build_retry.log
+
+          echo "=== Retry build successful ==="
+          file "$BUILD_DIR/${DYLIB_NAME}.dylib"
+
+      - name: Verify Dylib
+        run: |
+          echo "=== Dylib info ==="
+          file "$BUILD_DIR/${DYLIB_NAME}.dylib"
+          otool -L "$BUILD_DIR/${DYLIB_NAME}.dylib" | head -20
+          otool -h "$BUILD_DIR/${DYLIB_NAME}.dylib"
+          nm -U "$BUILD_DIR/${DYLIB_NAME}.dylib" | grep -i "constructor\|esp\|init" | head -10 || true
+          echo ""
+          echo "Size: $(du -sh "$BUILD_DIR/${DYLIB_NAME}.dylib" | cut -f1)"
+
+      - name: Copy inject script
+        run: |
+          cp scripts/inject.sh "$BUILD_DIR/inject.sh"
+          chmod +x "$BUILD_DIR/inject.sh"
+
+      - name: Create config template
+        run: cp esp_config.json "$BUILD_DIR/esp_config.json"
+
+      - name: Package Release Archive
+        run: |
+          cd "$BUILD_DIR"
+          zip -r ../ESPLocator-arm64.zip \
+            ${DYLIB_NAME}.dylib \
+            inject.sh \
+            esp_config.json
+          cd ..
+          ls -lh ESPLocator-arm64.zip
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ESPLocator-arm64-dylib
+          path: |
+            build/ESPLocator.dylib
+            build/inject.sh
+            build/esp_config.json
+          retention-days: 90
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.0-latest"
+          NOTES="ESP Locator v1.0 — arm64 iOS dylib (inject into IPA)
+
+          **Chức năng:** Vẽ hình vuông ESP quanh nhân vật + hiện khoảng cách.
+          **Chỉ ESP** — không aim, không hack khác.
+
+          **Cách dùng:**
+          1. Tải \`ESPLocator-arm64.zip\`
+          2. Chạy \`inject.sh\` để tiêm dylib vào IPA game
+          3. Cài IPA qua TrollStore / AltStore / Sideloadly
+
+          Built from \`${GITHUB_SHA}\` on \`$(date -u)\`"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" ESPLocator-arm64.zip --clobber
+          else
+            gh release create "$TAG" ESPLocator-arm64.zip \
+              --title "ESP Locator v1.0" \
+              --notes "$NOTES"
+          fi
