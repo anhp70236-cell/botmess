@@ -1,114 +1,92 @@
-# ESP Locator v1.0 — MiniWorldRoyale
+# KeyBypass v2.0 — Universal Mod Menu Key/License Bypass
 
-**Dylib ESP định vị nhân vật** cho game MiniWorldRoyale (Unity IL2CPP, iOS arm64).
+> **arm64 iOS dylib** — Vượt qua cơ chế bắt nhập key/license của các mod menu đã được tiêm vào IPA.
 
-> ⚠️ **CHỈ ESP** — Vẽ hình vuông quanh nhân vật + khoảng cách. Không aim, không wallhack, không speed hack, không bất kỳ chức năng nào khác.
+## Tính năng
 
-## 🎮 Target Game
-- **Game**: MiniWorldRoyale v1.0.73
-- **Bundle**: `com.vn.miniworldroyale.sparkgame`
-- **Engine**: Unity IL2CPP (arm64)
-- **Binary**: `UnityFramework.framework/UnityFramework`
-- **Metadata**: Encrypted (không dùng global-metadata)
+Dylib này tự động bypass các dạng key/license protection phổ biến:
 
-## ⚡ Tính năng ESP
+| Layer | Mô tả |
+|-------|-------|
+| 🌐 **Network** | Chặn request verify key gửi lên server, trả response giả "success" |
+| 💾 **UserDefaults** | Fake stored key/license status trong NSUserDefaults |
+| 🖥️ **UI Interceptor** | Tự động dismiss alert/overlay nhập key |
+| 🔍 **UI Scanner** | Quét và xoá blocking views liên tục trong 2 phút đầu |
+| ⚙️ **Runtime Patcher** | Scan tất cả ObjC classes, patch methods xác thực → return YES |
 
-| Tính năng | Mô tả |
-|-----------|-------|
-| **Box ESP** | Hình vuông/chữ nhật quanh nhân vật |
-| **Corner Highlights** | 4 góc hộp sáng trắng |
-| **Distance** | Hiển thị khoảng cách (mét) |
-| **Color by Distance** | Đỏ (<30m) → Vàng (<80m) → Xanh |
-| **Snapline** | Đường nối từ chân màn hình tới hộp |
-| **Menu UI** | Thanh ngang ở top, 7 tab tuỳ chỉnh |
+## Hỗ trợ bypass
 
-## 📱 Menu UI (ngang)
+- ✅ UIAlertController nhập key (tự động dismiss + trigger OK handler)
+- ✅ Custom UIViewController overlay chặn toàn màn hình
+- ✅ Server-side key verification (NSURLSession / NSURLConnection)
+- ✅ NSUserDefaults stored license status
+- ✅ ObjC runtime verification methods (isActivated, isVerified, checkKey...)
+- ✅ DNS-based verification (intercept tại network layer)
+- ✅ Custom UIWindow overlay
 
-```
-┌──────────────────────────────────────────────┐
-│ ☰  ESP LOCATOR          Entities: 12  FPS: 60│
-│    MiniWorldRoyale                            │
-├──────────────────────────────────────────────┤
-│ ⚡MAIN │ ◻BOX │ ╲LINE │ 📏DIST │ 🎨COLOR │ ...│
-├──────────────────────────────────────────────┤
-│  ESP Enabled        [ON ]                     │
-│  Show Box           [ON ]                     │
-│  Show Distance      [ON ]                     │
-│  Show Name          [OFF]                     │
-│  Show Snapline      [OFF]                     │
-└──────────────────────────────────────────────┘
+## Cách dùng
+
+### 1. Tải dylib
+
+Tải `KeyBypass-arm64.zip` từ [Releases](../../releases).
+
+### 2. Inject vào IPA
+
+```bash
+# Cần IPA đã có mod menu bên trong
+./inject.sh GameModded.ipa KeyBypass.dylib
 ```
 
-7 tab: **MAIN** • **BOX** • **LINE** • **DISTANCE** • **COLOR** • **SCAN** • **INFO**
+Output: `GameModded_Bypass.ipa`
 
-## 🏗 Kiến trúc
+### 3. Cài đặt
 
+Cài IPA bằng:
+- **TrollStore** (iOS 14-16.6.1)
+- **AltStore** / **Sideloadly**
+- **ESign** / **Scarlet**
+
+### 4. Sử dụng
+
+Mở app → KeyBypass tự động:
+1. Chặn network verify → trả success
+2. Fake UserDefaults key status
+3. Dismiss/xoá alert nhập key
+4. Patch runtime verification methods
+5. Quét & xoá blocking overlay views
+
+**Không cần nhập key — menu mod hiển thị bình thường.**
+
+## Build
+
+### GitHub Actions (tự động)
+
+Push code → workflow tự build trên macOS runner → release dylib.
+
+### Local build (cần macOS + Xcode)
+
+```bash
+make          # Build dylib
+make clean    # Xoá build
+make inject IPA=game.ipa  # Inject vào IPA
 ```
-Direct Offset Hooking (không cần global-metadata)
-    ↓
-UnityFramework base + offset → function pointer
-    ↓
-Camera.main → WorldToScreenPoint → ESP Box
-    ↓
-CoreGraphics overlay (60fps CADisplayLink)
-```
 
-## 📂 Cấu trúc
+## Cấu trúc source
 
 ```
 src/
-├── main.mm              ← Entry point
-├── offsets.h             ← MiniWorldRoyale offset bảng (thực tế)
-├── unity_engine.h/mm    ← Unity API (direct offset call)
-├── il2cpp_api.h          ← IL2CPP types
-├── il2cpp_bridge.h/mm   ← IL2CPP runtime (cho FindObjectsOfType)
-├── esp_engine.h/mm      ← Quét entity + tính toạ độ
-├── esp_overlay.h/mm     ← Vẽ ESP boxes + corner + snapline
-├── esp_menu.h/mm        ← Menu UI ngang (7 tab, toggle, slider)
-├── esp_config.h/mm      ← Config JSON runtime
-└── math_utils.h         ← Vector/Matrix math
-scripts/
-└── inject.sh            ← Inject dylib vào IPA
+├── bypass.h           # Header: logging, swizzle, pattern matching
+├── main.mm            # Entry point: constructor + init thread
+├── bypass_hooks.mm    # System hooks: network, UI, UserDefaults
+└── bypass_scanner.mm  # Runtime class scanner + UI view scanner
 ```
 
-## 🔧 Offset chính (MiniWorldRoyale v1.0.73)
+## Lưu ý
 
-| API | Offset |
-|-----|--------|
-| Camera::get_main | 0xC557AC |
-| Camera::WorldToScreenPoint_Injected | 0xC55694 |
-| Camera::get_pixelWidth | 0xC554B4 |
-| Camera::get_pixelHeight | 0xC554C8 |
-| Transform::get_position_Injected | 0xC5AB58 |
-| Component::get_transform | 0xC5985C |
-| Component::get_gameObject | 0xC59870 |
-| GameObject::get_transform | 0xC599D8 |
-| Object::FindObjectsOfType | 0xC59D70 |
-| CharacterController::get_height | 0xD44294 |
-| Screen::get_width | 0xC55DB0 |
-
-## 📦 Cài đặt
-
-```bash
-# Tải ESPLocator-arm64.zip từ Releases
-unzip ESPLocator-arm64.zip
-chmod +x inject.sh
-./inject.sh MiniWorldRoyale.ipa ESPLocator.dylib
-# → Tạo: MiniWorldRoyale_ESP.ipa
-```
-
-Cài qua **TrollStore** / **AltStore** / **Sideloadly** / **ESign**
-
-## ⚙ Config
-
-Sửa `esp_config.json` để tuỳ chỉnh target class, màu sắc, khoảng cách, v.v.
-Config tự tạo tại `Documents/esp_config.json` lần đầu chạy.
-
-## 🔄 Build
-
-- **GitHub Actions**: Push → tự build → artifact + release
-- **Auto-retry**: Nếu fail → retry mỗi 30 phút
-- **Local**: `make` (cần macOS + Xcode)
+- Dylib chỉ hoạt động khi **sideload** (TrollStore, AltStore, ESign...)
+- **Không hoạt động** khi ký lên signing service/server của bên thứ 3
+- Cần inject **SAU** mod menu dylib (inject.sh tự xử lý thứ tự)
 
 ## License
-MIT
+
+Private — chỉ sử dụng cá nhân.

@@ -1,5 +1,5 @@
-# ── ESP Locator — Makefile (local build) ──────────────────────
-# Build dylib cho arm64 iOS bằng Xcode command line tools.
+# ── KeyBypass v2.0 — Makefile ──────────────────────────────────
+# Build dylib bypass cho arm64 iOS.
 # Yêu cầu: macOS + Xcode + iOS SDK.
 #
 # Cách dùng:
@@ -7,7 +7,7 @@
 #   make clean      → xoá build output
 #   make inject     → inject vào IPA (cần đặt IPA=path/to/game.ipa)
 
-DYLIB_NAME   := ESPLocator
+DYLIB_NAME   := KeyBypass
 BUILD_DIR    := build
 MIN_IOS      := 14.0
 SDK          := $(shell xcrun --sdk iphoneos --show-sdk-path 2>/dev/null)
@@ -26,10 +26,9 @@ CXXFLAGS     := -arch arm64 \
 
 FRAMEWORKS   := -framework Foundation \
                 -framework UIKit \
-                -framework CoreGraphics \
-                -framework QuartzCore
+                -framework CoreGraphics
 
-SOURCES      := $(wildcard src/*.mm) $(wildcard src/*.c)
+SOURCES      := $(wildcard src/*.mm)
 OUTPUT       := $(BUILD_DIR)/$(DYLIB_NAME).dylib
 
 .PHONY: all clean inject
