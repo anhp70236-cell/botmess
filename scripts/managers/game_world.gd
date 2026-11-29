@@ -9,6 +9,7 @@ var fade_rect: ColorRect
 
 var _pause_menu: Node
 var _result_screen: Node
+var _ios_optimizer: Node
 
 func _ready() -> void:
 	_setup_core_entities()
@@ -70,6 +71,12 @@ func _setup_core_entities() -> void:
 			_result_screen = rs_packed.instantiate()
 			add_child(_result_screen)
 
+	if ResourceLoader.exists("res://scripts/systems/ios_optimizer.gd"):
+		var opt_cls := load("res://scripts/systems/ios_optimizer.gd")
+		_ios_optimizer = opt_cls.new()
+		_ios_optimizer.name = "IOSOptimizer"
+		add_child(_ios_optimizer)
+
 func load_map(map_id: String, spawn_tag: String = "default", with_fade: bool = true) -> void:
 	if GameManager.is_transitioning:
 		return
@@ -117,6 +124,8 @@ func load_map(map_id: String, spawn_tag: String = "default", with_fade: bool = t
 
 	# Kết nối sự kiện Boss & Cổng chuyển bản đồ
 	_wire_map_signals(active_map_node)
+	if _ios_optimizer and _ios_optimizer.has_method("apply_to_current_map"):
+		_ios_optimizer.call("apply_to_current_map")
 
 	var title: String = GameManager.MAP_DISPLAY_NAMES.get(map_id, map_id)
 	if hud:

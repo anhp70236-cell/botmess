@@ -247,5 +247,25 @@ func run_checks(runner: Node, world: Node3D, player: PlayerController, _hud: HUD
 		if not ResourceLoader.exists(ui_scene):
 			errs.append("Thiếu màn hình giao diện: " + ui_scene)
 
+	# 7. Kiểm thử Giai đoạn 9 — Tối ưu iOS (IOSOptimizer, Pre-warm ObjectPool, 3 Mức LOW/MEDIUM/HIGH không cắt giảm quái)
+	var opt := world.get_node_or_null("IOSOptimizer")
+	if not opt:
+		errs.append("Thiếu IOSOptimizer trong GameWorld")
+	var pool_node := runner.get_node_or_null("/root/ObjectPool")
+	if pool_node:
+		var pst: Dictionary = pool_node.call("get_pool_stats")
+		if int(pst.get("idle_count", 0)) < 20:
+			errs.append("ObjectPool chưa được pre-warm đủ đối tượng chiến đấu")
+
+	var enemies_high := tree.get_nodes_in_group("enemies").size()
+	GameManager.apply_graphics_quality(GameManager.GraphicsPreset.LOW)
+	await tree.process_frame
+	var enemies_low := tree.get_nodes_in_group("enemies").size()
+	if enemies_low != enemies_high:
+		errs.append("Mức đồ họa LOW tự ý làm giảm số lượng quái (%d vs %d)" % [enemies_low, enemies_high])
+	GameManager.apply_graphics_quality(GameManager.GraphicsPreset.MEDIUM)
+	await tree.process_frame
+	GameManager.apply_graphics_quality(GameManager.GraphicsPreset.HIGH)
+
 	await tree.process_frame
 	return errs

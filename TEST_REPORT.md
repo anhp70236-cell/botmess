@@ -60,3 +60,10 @@ Báo cáo ghi nhận kết quả kiểm thử tự động và thực nghiệm q
 | Mở rộng 12 bộ vật liệu PBR 2K & HDRI 4K | ĐẠT | Toàn bộ Albedo + NormalGL + AO/Roughness/Metallic gắn trực tiếp lên đường đá, vỏ đại thụ, lòng suối, vòm hang, bệ sắt và sảnh Menu 3D. |
 | Shader nước sóng đôi & vệt kiếm phát sáng | ĐẠT | `water_stream.gdshader` + `weapon_slash_arc.gdshader` biên dịch sạch trên Mobile/Metal renderer. |
 | Hiệu ứng Lên cấp & Tan biến linh hồn khi chết | ĐẠT | Kết nối trực tiếp vào sự kiện `gain_experience` và `AIState.DEATH`. |
+
+## Giai đoạn 9 — iOS Performance Optimization (LOW / MEDIUM / HIGH, LOD, Culling & Pooling)
+| Hạng mục | Kết quả | Chi tiết kiểm chứng |
+| :--- | :---: | :--- |
+| Pre-warm `ObjectPool` chiến đấu | ĐẠT | Nạp sẵn ≥28 đối tượng hiệu ứng tia lửa & số sát thương trước khi giao chiến (triệt tiêu giật đòn đầu). |
+| 3 Mức đồ họa `LOW / MEDIUM / HIGH` thực chất | ĐẠT | Tùy chỉnh thực tế `scaling_3d_scale` (`0.80` / `0.92` / `1.0`), MSAA, Shadow Atlas (`1024..4096`), Occlusion Culling, khoảng cách mờ dần `OmniLight3D` & hạt môi trường mà giữ nguyên 100% số lượng quái. |
+| Tối ưu AI tầm xa & giải phóng tài nguyên khi đổi bản đồ | ĐẠT | Tắt tính toán RVO avoidance ở khoảng cách >22m, thu hồi toàn bộ ObjectPool và giải phóng map cũ khi qua `MapPortal`. |
