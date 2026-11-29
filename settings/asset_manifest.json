@@ -958,5 +958,135 @@
     "source_page": "https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0",
     "sha256": "5b6bbbc683f6729d094732056f157a928435de97ec3cf94c341c7465907fe17b",
     "size_bytes": 28100
+  },
+  {
+    "dest": "assets/textures/monolith_granite_albedo_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/rock_boulder_dry/rock_boulder_dry_diff_2k.png",
+    "name": "Poly Haven rock_boulder_dry 2K (ALBEDO)",
+    "author": "Dimitrios Savva, Rico Cilliers",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/rock_boulder_dry",
+    "sha256": "bba278641d6cda8c6907ee34b749b0b968a1731ca697470ba64a5819e8288085",
+    "size_bytes": 22821106
+  },
+  {
+    "dest": "assets/textures/monolith_granite_normal_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/rock_boulder_dry/rock_boulder_dry_nor_gl_2k.png",
+    "name": "Poly Haven rock_boulder_dry 2K (NORMAL)",
+    "author": "Dimitrios Savva, Rico Cilliers",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/rock_boulder_dry",
+    "sha256": "bee644c2d15f0b0f031d5699fc83e05a19c969541baa72533e136641ad9e7318",
+    "size_bytes": 21992752
+  },
+  {
+    "dest": "assets/textures/monolith_granite_orm_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/rock_boulder_dry/rock_boulder_dry_arm_2k.png",
+    "name": "Poly Haven rock_boulder_dry 2K (ORM)",
+    "author": "Dimitrios Savva, Rico Cilliers",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/rock_boulder_dry",
+    "sha256": "63af43a37bee4310ba7828c59de3e9ed9db8b1a5a37b32734c73f5f924546f57",
+    "size_bytes": 17278685
+  },
+  {
+    "dest": "assets/textures/chamber_wall_albedo_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/aerial_ground_rock/aerial_ground_rock_diff_2k.png",
+    "name": "Poly Haven aerial_ground_rock 2K (ALBEDO)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/aerial_ground_rock",
+    "sha256": "e13ed8b96b58100d2097340ba0098ada4714f0e8ea5c49d5dde6d855fe17a9a5",
+    "size_bytes": 26004089
+  },
+  {
+    "dest": "assets/textures/chamber_wall_normal_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/aerial_ground_rock/aerial_ground_rock_nor_gl_2k.png",
+    "name": "Poly Haven aerial_ground_rock 2K (NORMAL)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/aerial_ground_rock",
+    "sha256": "bff692f8e0b1e3c26f13f241a1c868d7f382dfd63a1349afc491084f310889bd",
+    "size_bytes": 23869635
+  },
+  {
+    "dest": "assets/textures/chamber_wall_orm_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/aerial_ground_rock/aerial_ground_rock_arm_2k.png",
+    "name": "Poly Haven aerial_ground_rock 2K (ORM)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/aerial_ground_rock",
+    "sha256": "1f667faee5cda6d955ab21af8b58e647ac4d4aeade3e2c61fb9a30672d8ce1b7",
+    "size_bytes": 18107327
+  },
+  {
+    "dest": "assets/textures/deep_woods_albedo_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/leaves_forest_ground/leaves_forest_ground_diff_2k.png",
+    "name": "Poly Haven leaves_forest_ground 2K (ALBEDO)",
+    "author": "Dario Barresi, Dimitrios Savva",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/leaves_forest_ground",
+    "sha256": "207090957011b9b35e7e1a7540255ab05f83faeb9530a3c7297826844fb2e5de",
+    "size_bytes": 23181097
+  },
+  {
+    "dest": "assets/textures/deep_woods_normal_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/leaves_forest_ground/leaves_forest_ground_nor_gl_2k.png",
+    "name": "Poly Haven leaves_forest_ground 2K (NORMAL)",
+    "author": "Dario Barresi, Dimitrios Savva",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/leaves_forest_ground",
+    "sha256": "86e9dc8b2a51b29a8acfb90d79dfedacbb18221040614f16a522861194d81690",
+    "size_bytes": 23773199
+  },
+  {
+    "dest": "assets/textures/deep_woods_orm_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/leaves_forest_ground/leaves_forest_ground_arm_2k.png",
+    "name": "Poly Haven leaves_forest_ground 2K (ORM)",
+    "author": "Dario Barresi, Dimitrios Savva",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/leaves_forest_ground",
+    "sha256": "192b5280d7e264ab0c4473d2adf5f13d0d99f068c27a5387d7c8be3dee48658d",
+    "size_bytes": 17457826
+  },
+  {
+    "dest": "assets/textures/cave_ibl_4k.hdr",
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/abandoned_hopper_terminal_04_4k.hdr",
+    "name": "Poly Haven abandoned_hopper_terminal_04 (4K HDRI)",
+    "author": "Sergej Majboroda",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/abandoned_hopper_terminal_04",
+    "sha256": "23b0602186ecb0b04a2be2a017700cbee4578b27df3444fd616c1f3f2658f86a",
+    "size_bytes": 25629879
+  },
+  {
+    "dest": "assets/textures/sanctuary_sky_4k.hdr",
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+    "name": "Poly Haven kloofendal_48d_partly_cloudy_puresky (4K HDRI)",
+    "author": "Greg Zaal, Jarod Guest",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+    "sha256": "3061c00a16ecae748e84fd6c44c04804f539c118bb66325db858bad87b11bf88",
+    "size_bytes": 20674857
+  },
+  {
+    "dest": "assets/audio/music/cave_depths.ogg",
+    "url": "https://raw.githubusercontent.com/zuujis-cc0/opengameart-music/main/album-1-0/album_1_0/Album_1/Spiral.ogg",
+    "name": "Spiral Abyss (Deep Cave Ambient)",
+    "author": "OpenGameArt CC0 Contributors",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://opengameart.org",
+    "sha256": "708d58118bc6f5deb1cbd5e11501c186245acc80edcd1dd427473c63a71aa79a",
+    "size_bytes": 10318657
+  },
+  {
+    "dest": "assets/audio/music/forest_sanctuary.ogg",
+    "url": "https://raw.githubusercontent.com/zuujis-cc0/opengameart-music/main/060/060a_2.ogg",
+    "name": "Ancient Glade (Sanctuary Ambient)",
+    "author": "OpenGameArt CC0 Contributors",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://opengameart.org",
+    "sha256": "90e29966f4da4da70c121c0d6f8b9fc81c757d1ad11b4f290169b57f26a24439",
+    "size_bytes": 9802374
   }
 ]

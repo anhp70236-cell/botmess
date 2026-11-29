@@ -6,7 +6,9 @@ extends Node
 const MUSIC_TRACKS := {
 	"main_menu": {"path": "res://assets/audio/music/main_menu.ogg", "loop": true},
 	"forest": {"path": "res://assets/audio/music/forest.ogg", "loop": true},
+	"forest_sanctuary": {"path": "res://assets/audio/music/forest_sanctuary.ogg", "loop": true},
 	"cave": {"path": "res://assets/audio/music/cave.ogg", "loop": true},
+	"cave_depths": {"path": "res://assets/audio/music/cave_depths.ogg", "loop": true},
 	"combat": {"path": "res://assets/audio/music/combat.ogg", "loop": true},
 	"boss": {"path": "res://assets/audio/music/boss.ogg", "loop": true},
 	"victory": {"path": "res://assets/audio/music/victory.ogg", "loop": false},

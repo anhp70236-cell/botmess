@@ -12,7 +12,11 @@ func _ready() -> void:
 
 func _build_environment_and_lighting() -> void:
 	var env := Environment.new()
-	var hdr_path := "res://assets/textures/forest_ibl_4k.hdr" if (GameManager.graphics_quality == GameManager.GraphicsPreset.HIGH and ResourceLoader.exists("res://assets/textures/forest_ibl_4k.hdr")) else "res://assets/textures/forest_sky_2k.hdr"
+	var hdr_path := "res://assets/textures/forest_ibl_4k.hdr"
+	if GameManager.graphics_quality == GameManager.GraphicsPreset.MEDIUM and ResourceLoader.exists("res://assets/textures/sanctuary_sky_4k.hdr"):
+		hdr_path = "res://assets/textures/sanctuary_sky_4k.hdr"
+	elif GameManager.graphics_quality == GameManager.GraphicsPreset.LOW or not ResourceLoader.exists(hdr_path):
+		hdr_path = "res://assets/textures/forest_sky_2k.hdr"
 	if ResourceLoader.exists(hdr_path):
 		var sky_mat := PanoramaSkyMaterial.new()
 		sky_mat.panorama = load(hdr_path) as Texture2D
@@ -141,6 +145,25 @@ func _build_terrain_and_paths() -> void:
 	arena.position = Vector3(0.0, 0.08, -34.0)
 	arena.material_override = ruins_mat
 	add_child(arena)
+
+	# Bệ đá nguyên khối (monolith_granite 2K PBR) & thảm rừng sâu (deep_woods 2K PBR) quanh khu Cổng Dịch Chuyển
+	var portal_plaza := MeshInstance3D.new()
+	var pp_cyl := CylinderMesh.new()
+	pp_cyl.top_radius = 6.2
+	pp_cyl.bottom_radius = 6.8
+	pp_cyl.height = 0.18
+	portal_plaza.mesh = pp_cyl
+	portal_plaza.position = Vector3(33.0, 0.06, -6.0)
+	portal_plaza.material_override = PBRMaterialHelper.make_pbr_material("monolith_granite", Vector3(4, 4, 4), Color(0.42, 0.42, 0.45))
+	add_child(portal_plaza)
+
+	var glade_patch := MeshInstance3D.new()
+	var gp_plane := PlaneMesh.new()
+	gp_plane.size = Vector2(26.0, 26.0)
+	glade_patch.mesh = gp_plane
+	glade_patch.position = Vector3(20.0, 0.02, 20.0)
+	glade_patch.material_override = PBRMaterialHelper.make_pbr_material("deep_woods", Vector3(8, 8, 8), Color(0.20, 0.34, 0.16))
+	add_child(glade_patch)
 
 	# Tường biên tự nhiên vô hình + vách đá chặn rìa bản đồ
 	_build_boundary_walls(54.0)

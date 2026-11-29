@@ -7,6 +7,10 @@ var _active: Array[Node] = []
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
+func _exit_tree() -> void:
+	_active.clear()
+	_pools.clear()
+
 func prewarm(pool_key: String, factory: Callable, count: int) -> void:
 	if not _pools.has(pool_key):
 		_pools[pool_key] = []

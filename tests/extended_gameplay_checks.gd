@@ -267,5 +267,46 @@ func run_checks(runner: Node, world: Node3D, player: PlayerController, _hud: HUD
 	await tree.process_frame
 	GameManager.apply_graphics_quality(GameManager.GraphicsPreset.HIGH)
 
+	# 8. Kiểm thử Giai đoạn 10 — Kiểm định toàn bộ Scene, Shader, Asset Manifest & Không tràn UI trên màn hình iPhone 16 Pro
+	for required_scene in [
+		"res://scenes/ui/main_menu.tscn",
+		"res://scenes/ui/hud.tscn",
+		"res://scenes/ui/pause_menu.tscn",
+		"res://scenes/ui/settings_menu.tscn",
+		"res://scenes/ui/result_screen.tscn",
+		"res://scenes/player/player.tscn",
+		"res://scenes/enemies/enemy_warrior.tscn",
+		"res://scenes/enemies/enemy_spider.tscn",
+		"res://scenes/enemies/enemy_mage.tscn",
+		"res://scenes/bosses/boss_forest_guardian.tscn",
+		"res://scenes/bosses/boss_cave_overlord.tscn",
+		"res://scenes/maps/map_fantasy_forest.tscn",
+		"res://scenes/maps/map_dark_cave.tscn",
+		"res://scenes/main/game_world.tscn",
+	]:
+		var ps := load(required_scene) as PackedScene
+		if not ps:
+			errs.append("Scene lỗi hoặc thiếu tài nguyên phụ thuộc: " + required_scene)
+
+	for required_shader in [
+		"res://shaders/skill_aoe_ring.gdshader",
+		"res://shaders/portal_swirl.gdshader",
+		"res://shaders/crystal_glow.gdshader",
+		"res://shaders/water_stream.gdshader",
+		"res://shaders/weapon_slash_arc.gdshader",
+	]:
+		var sh := load(required_shader) as Shader
+		if not sh:
+			errs.append("Shader lỗi hoặc không nạp được: " + required_shader)
+
+	# Kiểm tra bố cục nút cảm ứng HUD không tràn khỏi khung nhìn Landscape
+	if _hud and _hud.action_pad and _hud.joystick:
+		var vp_rect := runner.get_viewport().get_visible_rect()
+		for btn_key in ["attack", "dodge", "jump", "skill_1", "skill_2", "skill_3"]:
+			var local_c := _hud.action_pad.get_button_center(btn_key)
+			var global_c := _hud.action_pad.get_global_transform_with_canvas() * local_c
+			if not vp_rect.has_point(global_c):
+				errs.append("Nút cảm ứng bị tràn ra ngoài khung nhìn màn hình: " + btn_key)
+
 	await tree.process_frame
 	return errs

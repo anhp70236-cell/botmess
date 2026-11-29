@@ -12,9 +12,10 @@ func _ready() -> void:
 
 func _build_cave_environment() -> void:
 	var env := Environment.new()
-	if ResourceLoader.exists("res://assets/textures/cave_night_2k.hdr"):
+	var cave_hdr := "res://assets/textures/cave_ibl_4k.hdr" if (GameManager.graphics_quality == GameManager.GraphicsPreset.HIGH and ResourceLoader.exists("res://assets/textures/cave_ibl_4k.hdr")) else "res://assets/textures/cave_night_2k.hdr"
+	if ResourceLoader.exists(cave_hdr):
 		var sky_mat := PanoramaSkyMaterial.new()
-		sky_mat.panorama = load("res://assets/textures/cave_night_2k.hdr") as Texture2D
+		sky_mat.panorama = load(cave_hdr) as Texture2D
 		sky_mat.energy_multiplier = 0.22
 		var sky := Sky.new()
 		sky.sky_material = sky_mat
@@ -117,7 +118,8 @@ func _build_cavern_shell_and_paths() -> void:
 	throne.material_override = steel_mat
 	add_child(throne)
 
-	# Tường đá bao quanh hang động
+	# Tường đá bao quanh hang động (vật liệu PBR 2K chamber_wall)
+	var wall_pbr := PBRMaterialHelper.make_pbr_material("chamber_wall", Vector3(12, 6, 12), Color(0.18, 0.18, 0.23))
 	var half_ext := 48.0
 	for cfg in [
 		Vector3(0, 8, -half_ext), Vector3(0, 8, half_ext),
@@ -135,7 +137,7 @@ func _build_cavern_shell_and_paths() -> void:
 		var bm := BoxMesh.new()
 		bm.size = b.size
 		wm.mesh = bm
-		wm.material_override = cave_mat
+		wm.material_override = wall_pbr
 		sb.add_child(wm)
 		add_child(sb)
 
