@@ -109,4 +109,56 @@ func run_checks(runner: Node, world: Node3D, player: PlayerController, _hud: HUD
 	dummy.queue_free()
 	Engine.time_scale = 1.0
 	await tree.process_frame
+
+	# 3. Kiểm thử Giai đoạn 4 — 3 Loại Quái AI 9 trạng thái & Boss 3 giai đoạn
+	for scene_path in [
+		"res://scenes/enemies/enemy_warrior.tscn",
+		"res://scenes/enemies/enemy_spider.tscn",
+		"res://scenes/enemies/enemy_mage.tscn",
+	]:
+		var ep := load(scene_path) as PackedScene
+		if not ep:
+			errs.append("Không nạp được scene quái: " + scene_path)
+			continue
+		var enemy := ep.instantiate() as EnemyBase
+		world.add_child(enemy)
+		enemy.global_position = player.global_position + Vector3(6.0, 0.2, 0.0)
+		for i in range(40):
+			await tree.physics_frame
+		if enemy.ai_state == EnemyBase.AIState.IDLE:
+			errs.append("Quái không phát hiện người chơi trong tầm Detect: " + enemy.display_name)
+		var exp_before := player.current_exp
+		var lvl_before := player.level
+		enemy.receive_combat_hit(9999.0, true, 0.5, player.global_position)
+		await tree.physics_frame
+		if enemy.ai_state != EnemyBase.AIState.DEATH:
+			errs.append("Quái không chuyển sang trạng thái DEATH khi hết máu: " + enemy.display_name)
+		if player.level == lvl_before and player.current_exp <= exp_before:
+			errs.append("Người chơi không nhận được EXP khi hạ quái: " + enemy.display_name)
+		enemy.queue_free()
+
+	# Kiểm thử Boss 3 giai đoạn (Phase 1 -> Phase 2 -> Phase 3 -> Death)
+	var boss_packed := load("res://scenes/bosses/boss_forest_guardian.tscn") as PackedScene
+	if not boss_packed:
+		errs.append("Không nạp được boss_forest_guardian.tscn")
+	else:
+		var boss := boss_packed.instantiate() as BossController
+		world.add_child(boss)
+		boss.global_position = player.global_position + Vector3(0.0, 0.2, 8.0)
+		for i in range(6):
+			await tree.physics_frame
+		boss.receive_combat_hit(boss.max_hp * 0.40, false, 0.0, player.global_position)
+		if boss.current_phase != 2:
+			errs.append("Boss không chuyển sang Giai đoạn 2 khi máu ≤ 65%")
+		boss._phase_transition_invuln = 0.0
+		boss.receive_combat_hit(boss.max_hp * 0.40, false, 0.0, player.global_position)
+		if boss.current_phase != 3:
+			errs.append("Boss không chuyển sang Giai đoạn 3 khi máu ≤ 30%")
+		boss._phase_transition_invuln = 0.0
+		boss.receive_combat_hit(boss.max_hp, true, 0.0, player.global_position)
+		if boss.ai_state != EnemyBase.AIState.DEATH:
+			errs.append("Boss không thể bị tiêu diệt ở Giai đoạn 3")
+		boss.queue_free()
+
+	await tree.process_frame
 	return errs

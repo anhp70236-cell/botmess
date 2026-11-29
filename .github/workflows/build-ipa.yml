@@ -324,8 +324,10 @@ jobs:
             file "$APP_BUNDLE/$EXEC_NAME" | tee logs/macho_verify.log
             otool -L "$APP_BUNDLE/$EXEC_NAME" | head -n 25 | tee -a logs/macho_verify.log
 
-            # Ký giả lập ad-hoc cục bộ (-) để hợp lệ cấu trúc LC_CODE_SIGNATURE cho Sideloadly / AltStore / TrollStore
-            codesign --force --deep --sign - --timestamp=none "$APP_BUNDLE"
+            # Xóa xattr & ký giả lập ad-hoc cục bộ (-) để hợp lệ cấu trúc LC_CODE_SIGNATURE cho Sideloadly / AltStore / TrollStore
+            xattr -cr "$APP_BUNDLE" || true
+            codesign --force --sign - --timestamp=none "$APP_BUNDLE/$EXEC_NAME" 2>&1 | tee -a logs/macho_verify.log || true
+            codesign --force --sign - --timestamp=none "$APP_BUNDLE" 2>&1 | tee -a logs/macho_verify.log || true
 
             rm -rf "$PWD/build/package_payload"
             mkdir -p "$PWD/build/package_payload/Payload"

@@ -48,5 +48,65 @@
     "source_page": "https://quaternius.com",
     "sha256": "189ae922fd481230b35042676a6b4a081fc078fc2ddebcf0b0094374b87af236",
     "size_bytes": 47584
+  },
+  {
+    "dest": "assets/enemies/Skeleton_Warrior.glb",
+    "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0/main/addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Warrior.glb",
+    "name": "KayKit Skeleton Warrior 3D Rigged Enemy",
+    "author": "Kay Lousberg (KayKit)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0",
+    "sha256": "178b6fda810b814c250d8a2010c24dfd9b458b9006dd323353e620b7ff118bbe",
+    "size_bytes": 4863620
+  },
+  {
+    "dest": "assets/enemies/Skeleton_Rogue.glb",
+    "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0/main/addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Rogue.glb",
+    "name": "KayKit Skeleton Rogue 3D Rigged Enemy",
+    "author": "Kay Lousberg (KayKit)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0",
+    "sha256": "4003f2b77891bb56f7e0de7d555abcb497aebbcaee35b614211f16275f9ccae3",
+    "size_bytes": 4827024
+  },
+  {
+    "dest": "assets/enemies/Skeleton_Mage.glb",
+    "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0/main/addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Mage.glb",
+    "name": "KayKit Skeleton Mage 3D Rigged Enemy",
+    "author": "Kay Lousberg (KayKit)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0",
+    "sha256": "e05b0f5cfa395271c9f75fd07c0a0613c56f401ece4ab644e080001a79971075",
+    "size_bytes": 4761048
+  },
+  {
+    "dest": "assets/enemies/Spider.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/easy_enemies_pack/Spider.glb",
+    "name": "Quaternius Giant Forest Spider (.glb)",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "d759e35f6cf5adc7eb7e3f70135cd2a808787fc36337a523015592ba840ccd6d",
+    "size_bytes": 449008
+  },
+  {
+    "dest": "assets/enemies/Barbarian_Boss.glb",
+    "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Barbarian.glb",
+    "name": "KayKit Forest Guardian Boss Base (.glb)",
+    "author": "Kay Lousberg (KayKit)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "sha256": "cefc311a0e10c7858b6141f5ada7e33268727564fb8ac1347aab97d000669cc6",
+    "size_bytes": 3613268
+  },
+  {
+    "dest": "assets/weapons/Axe_Double.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/medieval_weapons_pack/Axe_Double.glb",
+    "name": "Quaternius Double Battle Axe (.glb)",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "932421cd009c116bd97c9b97f6fde87631a879975f8370d43b25054d4e771458",
+    "size_bytes": 101596
   }
 ]

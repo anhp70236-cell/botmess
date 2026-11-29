@@ -1,0 +1,28 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemies/enemy_base.gd" id="1_enemy"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_col"]
+radius = 0.48
+height = 1.85
+
+[node name="EnemyWarrior" type="CharacterBody3D"]
+script = ExtResource("1_enemy")
+enemy_id = "skeleton_warrior"
+display_name = "Chiến Binh Xương"
+archetype = 0
+model_scene_path = "res://assets/enemies/Skeleton_Warrior.glb"
+model_scale = 1.06
+max_hp = 140.0
+attack_power = 19.0
+defense_power = 12.0
+move_speed = 3.7
+detect_range = 13.5
+preferred_attack_range = 2.15
+attack_cooldown = 1.4
+exp_reward = 45
+gold_reward = 22
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.93, 0)
+shape = SubResource("CapsuleShape3D_col")

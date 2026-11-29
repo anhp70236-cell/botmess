@@ -26,3 +26,10 @@ Báo cáo ghi nhận kết quả kiểm thử tự động và thực nghiệm q
 | Công thức Sát thương, Phòng thủ & Chí mạng | ĐẠT | Xác nhận toán học giảm trừ phòng thủ `100/(100+DEF)` và nhân sát thương Chí mạng. |
 | 3 Kỹ năng riêng biệt & chống spam hồi chiêu | ĐẠT | Skill 1 AoE 360°, Skill 2 Đạn xuyên tầm xa, Skill 3 Cột sét gây Choáng 0.9s, khóa chặt khi hồi chiêu/thiếu năng lượng. |
 | Tái sử dụng hiệu ứng qua `ObjectPool` | ĐẠT | Tái sử dụng hạt tia lửa, số sát thương nổi và đạn kỹ năng không tạo rác bộ nhớ. |
+
+## Giai đoạn 4 — Enemies (9-State AI) & Multi-Phase Bosses
+| Hạng mục | Kết quả | Chi tiết kiểm chứng |
+| :--- | :---: | :--- |
+| 3 Loại quái ngoại hình, chỉ số & hành vi riêng | ĐẠT | Chiến Binh Xương (cận chiến), Nhện Độc Rừng Sâu (đánh nhanh rút lui), Pháp Sư Hắc Ám (bắn phép tầm xa & giữ khoảng cách). |
+| AI 9 trạng thái & né vật cản | ĐẠT | IDLE → PATROL → DETECT → CHASE → ATTACK → RETREAT → TAKE_DAMAGE → STUN → DEATH + cảm biến tia chống kẹt địa hình. |
+| 2 Boss riêng có 3 giai đoạn chiến đấu | ĐẠT | Chúa Tể Rừng Thiêng & Minh Vương Hắc Động chuyển mượt Giai đoạn 1 (100%) → Giai đoạn 2 (≤65%) → Giai đoạn 3 (≤30%) kèm thanh máu HUD riêng & phần thưởng EXP/Vàng/Thánh vật. |

@@ -30,3 +30,16 @@ Tài liệu này ghi nhận đầy đủ nguồn gốc, tác giả, giấy phép
 | **Quaternius Iron Sword (`Sword_Iron.glb`)** | Ultimate RPG Items Pack | Tomás Laulhé (`quaternius.com`) | CC0 1.0 Universal | https://quaternius.com/packs/ultimaterpgitems.html | Public Domain (CC0). |
 | **Quaternius Golden Greatsword (`Sword_Golden.glb`)** | Ultimate RPG Items Pack | Tomás Laulhé (`quaternius.com`) | CC0 1.0 Universal | https://quaternius.com/packs/ultimaterpgitems.html | Public Domain (CC0). |
 | **Quaternius Celtic Golden Shield (`Shield_Knight.glb`)** | Medieval Weapons Pack | Tomás Laulhé (`quaternius.com`) | CC0 1.0 Universal | https://quaternius.com | Public Domain (CC0). |
+
+---
+
+## 4. Quái vật & Boss 3D (Giai đoạn 4)
+
+| Tên | Nguồn tải | Tác giả | License | Link nguồn | Điều kiện ghi công |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **KayKit Skeleton Warrior (`Skeleton_Warrior.glb` — 95 Animations)** | KayKit Character Pack: Skeletons 1.0 | Kay Lousberg (`kaylousberg.com`) | CC0 1.0 Universal | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 | Public Domain (CC0). |
+| **KayKit Skeleton Rogue (`Skeleton_Rogue.glb` — 95 Animations)** | KayKit Character Pack: Skeletons 1.0 | Kay Lousberg (`kaylousberg.com`) | CC0 1.0 Universal | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 | Public Domain (CC0). |
+| **KayKit Skeleton Mage (`Skeleton_Mage.glb` — 95 Animations)** | KayKit Character Pack: Skeletons 1.0 | Kay Lousberg (`kaylousberg.com`) | CC0 1.0 Universal | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 | Public Domain (CC0). |
+| **Quaternius Forest Spider (`Spider.glb` — 5 Animations)** | Easy Enemies Pack | Tomás Laulhé (`quaternius.com`) | CC0 1.0 Universal | https://quaternius.com | Public Domain (CC0). |
+| **KayKit Barbarian Boss (`Barbarian_Boss.glb` — 76 Animations)** | KayKit Character Pack: Adventures 1.0 | Kay Lousberg (`kaylousberg.com`) | CC0 1.0 Universal | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | Public Domain (CC0). |
+| **Quaternius Double Battle Axe (`Axe_Double.glb`)** | Medieval Weapons Pack | Tomás Laulhé (`quaternius.com`) | CC0 1.0 Universal | https://quaternius.com | Public Domain (CC0). |

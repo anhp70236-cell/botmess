@@ -1,0 +1,29 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemies/enemy_base.gd" id="1_enemy"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_col"]
+radius = 0.46
+height = 1.85
+
+[node name="EnemyMage" type="CharacterBody3D"]
+script = ExtResource("1_enemy")
+enemy_id = "skeleton_mage"
+display_name = "Pháp Sư Hắc Ám"
+archetype = 2
+model_scene_path = "res://assets/enemies/Skeleton_Mage.glb"
+model_scale = 1.08
+max_hp = 105.0
+attack_power = 23.0
+defense_power = 8.0
+move_speed = 3.3
+detect_range = 15.5
+preferred_attack_range = 8.5
+retreat_trigger_range = 3.6
+attack_cooldown = 1.85
+exp_reward = 54
+gold_reward = 28
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.93, 0)
+shape = SubResource("CapsuleShape3D_col")
