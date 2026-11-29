@@ -668,5 +668,295 @@
     "source_page": "https://kenney.nl/assets/rpg-audio",
     "sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3",
     "size_bytes": 13615
+  },
+  {
+    "dest": "assets/textures/sanctuary_cobble_albedo_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/cobblestone_floor_08/cobblestone_floor_08_diff_2k.png",
+    "name": "Poly Haven cobblestone_floor_08 2K (ALBEDO)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/cobblestone_floor_08",
+    "sha256": "6811316df3e4b1552066937a3605b8cdff98461bb271bc6e1927f21c85b97ba2",
+    "size_bytes": 7656774
+  },
+  {
+    "dest": "assets/textures/sanctuary_cobble_normal_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/cobblestone_floor_08/cobblestone_floor_08_nor_gl_2k.png",
+    "name": "Poly Haven cobblestone_floor_08 2K (NORMAL)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/cobblestone_floor_08",
+    "sha256": "cdff801186a47be267f3b0e5c531255704cfdf1c484e88da5c701305c0c30ab5",
+    "size_bytes": 8380430
+  },
+  {
+    "dest": "assets/textures/sanctuary_cobble_orm_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/cobblestone_floor_08/cobblestone_floor_08_arm_2k.png",
+    "name": "Poly Haven cobblestone_floor_08 2K (ORM)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/cobblestone_floor_08",
+    "sha256": "06079567071f93aed7de1e537d0fd5e1c73442264e269637e4cb1b35f1ec5c6b",
+    "size_bytes": 5405230
+  },
+  {
+    "dest": "assets/textures/ruins_brick_albedo_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/castle_brick_broken_06/castle_brick_broken_06_diff_2k.png",
+    "name": "Poly Haven castle_brick_broken_06 2K (ALBEDO)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/castle_brick_broken_06",
+    "sha256": "66291cf2ca0a053c82a4378e640f61939d980a29ad64b6da4f036ef70c61c987",
+    "size_bytes": 25670521
+  },
+  {
+    "dest": "assets/textures/ruins_brick_normal_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/castle_brick_broken_06/castle_brick_broken_06_nor_gl_2k.png",
+    "name": "Poly Haven castle_brick_broken_06 2K (NORMAL)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/castle_brick_broken_06",
+    "sha256": "0eb82265e79c36e9379fa13614bfd81a2eeb11f8dbea55a62a7a18631a5a60c4",
+    "size_bytes": 26972970
+  },
+  {
+    "dest": "assets/textures/ruins_brick_orm_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/castle_brick_broken_06/castle_brick_broken_06_arm_2k.png",
+    "name": "Poly Haven castle_brick_broken_06 2K (ORM)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/castle_brick_broken_06",
+    "sha256": "13c84a1ba4a82b609b3127b084eeaf51b0b69dbd80a4ac7bd0354e9e04a333c2",
+    "size_bytes": 18703013
+  },
+  {
+    "dest": "assets/textures/sacred_bark_albedo_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/bark_willow/bark_willow_diff_2k.png",
+    "name": "Poly Haven bark_willow 2K (ALBEDO)",
+    "author": "Dario Barresi, Dimitrios Savva",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/bark_willow",
+    "sha256": "7fbab66ad9fce2e81c6641f7b3433b956fbee1c562ba54908ee2edc08f8452aa",
+    "size_bytes": 22304928
+  },
+  {
+    "dest": "assets/textures/sacred_bark_normal_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/bark_willow/bark_willow_nor_gl_2k.png",
+    "name": "Poly Haven bark_willow 2K (NORMAL)",
+    "author": "Dario Barresi, Dimitrios Savva",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/bark_willow",
+    "sha256": "ade373b9eb2ccb303c51b82cf438db2c236a6d55e0cfb9fefc9c43e549df4d75",
+    "size_bytes": 23991171
+  },
+  {
+    "dest": "assets/textures/sacred_bark_orm_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/bark_willow/bark_willow_arm_2k.png",
+    "name": "Poly Haven bark_willow 2K (ORM)",
+    "author": "Dario Barresi, Dimitrios Savva",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/bark_willow",
+    "sha256": "2fce6b8c9070b0aa0e8729ce814aeb9c6955265d2c2055a855f22e9f07fdb41f",
+    "size_bytes": 17176710
+  },
+  {
+    "dest": "assets/textures/abyss_iron_albedo_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/rusty_metal_02/rusty_metal_02_diff_2k.png",
+    "name": "Poly Haven rusty_metal_02 2K (ALBEDO)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/rusty_metal_02",
+    "sha256": "7e99c3c2d94712a6b04de2100729907f91d2feb841da7e97c50229df097bd302",
+    "size_bytes": 6323414
+  },
+  {
+    "dest": "assets/textures/abyss_iron_normal_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/rusty_metal_02/rusty_metal_02_nor_gl_2k.png",
+    "name": "Poly Haven rusty_metal_02 2K (NORMAL)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/rusty_metal_02",
+    "sha256": "6ad252152bc4baecfe3553e0a5472d96e895d39c4f77f9ef059be5ba22ae0e6f",
+    "size_bytes": 3897537
+  },
+  {
+    "dest": "assets/textures/abyss_iron_orm_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/rusty_metal_02/rusty_metal_02_arm_2k.png",
+    "name": "Poly Haven rusty_metal_02 2K (ORM)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/rusty_metal_02",
+    "sha256": "4d36db2e58b4f044f70b3547f5917ce84f783f5d5543a83ed72884f8542930a3",
+    "size_bytes": 5067593
+  },
+  {
+    "dest": "assets/textures/stream_bed_albedo_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/coast_sand_rocks_02/coast_sand_rocks_02_diff_2k.png",
+    "name": "Poly Haven coast_sand_rocks_02 2K (ALBEDO)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/coast_sand_rocks_02",
+    "sha256": "bef26fbbafea13b46c60b6bcf5ef1c646291112fecc0fbf541ac31ad01a0f0d5",
+    "size_bytes": 6313927
+  },
+  {
+    "dest": "assets/textures/stream_bed_normal_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/coast_sand_rocks_02/coast_sand_rocks_02_nor_gl_2k.png",
+    "name": "Poly Haven coast_sand_rocks_02 2K (NORMAL)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/coast_sand_rocks_02",
+    "sha256": "2da1509247b58bbc22a9b536c398847943759fbaf85eb5476293a3db84b2b825",
+    "size_bytes": 9368877
+  },
+  {
+    "dest": "assets/textures/stream_bed_orm_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/coast_sand_rocks_02/coast_sand_rocks_02_arm_2k.png",
+    "name": "Poly Haven coast_sand_rocks_02 2K (ORM)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/coast_sand_rocks_02",
+    "sha256": "ab6a2db2f5c1d2af517e07159b52c408cbe97b39d3657e339f3e67545ba2030f",
+    "size_bytes": 6397298
+  },
+  {
+    "dest": "assets/textures/forest_trail_albedo_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/mud_forest/mud_forest_diff_2k.png",
+    "name": "Poly Haven mud_forest 2K (ALBEDO)",
+    "author": "eye-candy.xyz",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/mud_forest",
+    "sha256": "72aa68b16a715b7ffb1d96e343d290a346efda6bdacff4176ce5e0885844ad6d",
+    "size_bytes": 22505878
+  },
+  {
+    "dest": "assets/textures/forest_trail_normal_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/mud_forest/mud_forest_nor_gl_2k.png",
+    "name": "Poly Haven mud_forest 2K (NORMAL)",
+    "author": "eye-candy.xyz",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/mud_forest",
+    "sha256": "999d8791e94860ce4b011b8e64167f5804a5fd397bafe3b775ba76d729b3aa9a",
+    "size_bytes": 24357908
+  },
+  {
+    "dest": "assets/textures/forest_trail_orm_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/mud_forest/mud_forest_arm_2k.png",
+    "name": "Poly Haven mud_forest 2K (ORM)",
+    "author": "eye-candy.xyz",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/mud_forest",
+    "sha256": "5553351526735de067942b7271ac17842ec5055747527891eb6c5c08b112ea4a",
+    "size_bytes": 16726298
+  },
+  {
+    "dest": "assets/textures/cavern_vault_albedo_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/rock_face_03/rock_face_03_diff_2k.png",
+    "name": "Poly Haven rock_face_03 2K (ALBEDO)",
+    "author": "Dario Barresi, Rico Cilliers",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/rock_face_03",
+    "sha256": "09c30549220c8297c06eabcb25d272fcc1b514548be712221bd9d47f010def8b",
+    "size_bytes": 22809381
+  },
+  {
+    "dest": "assets/textures/cavern_vault_normal_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/rock_face_03/rock_face_03_nor_gl_2k.png",
+    "name": "Poly Haven rock_face_03 2K (NORMAL)",
+    "author": "Dario Barresi, Rico Cilliers",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/rock_face_03",
+    "sha256": "53044f276b4f1c3041b91c7d4767bda0d75cb4b2d237f08b64eb4e95ee456a93",
+    "size_bytes": 23159678
+  },
+  {
+    "dest": "assets/textures/cavern_vault_orm_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/rock_face_03/rock_face_03_arm_2k.png",
+    "name": "Poly Haven rock_face_03 2K (ORM)",
+    "author": "Dario Barresi, Rico Cilliers",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/rock_face_03",
+    "sha256": "8b306caf9c78d7293cc2baf4caa6214612e1f0be70660771b85cbb3faafe9c2d",
+    "size_bytes": 17501637
+  },
+  {
+    "dest": "assets/textures/royal_steel_albedo_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/metal_plate/metal_plate_diff_2k.png",
+    "name": "Poly Haven metal_plate 2K (ALBEDO)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/metal_plate",
+    "sha256": "8d56227b8c3b806107df7ffb91e439b7e383943827096ed911b29a7108ca7a01",
+    "size_bytes": 21404867
+  },
+  {
+    "dest": "assets/textures/royal_steel_normal_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/metal_plate/metal_plate_nor_gl_2k.png",
+    "name": "Poly Haven metal_plate 2K (NORMAL)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/metal_plate",
+    "sha256": "287cc8492d4d85828fae6ce3a3060eae5d49717ec00cc8cd5901ad88f8e2b869",
+    "size_bytes": 20488988
+  },
+  {
+    "dest": "assets/textures/royal_steel_orm_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/metal_plate/metal_plate_arm_2k.png",
+    "name": "Poly Haven metal_plate 2K (ORM)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/metal_plate",
+    "sha256": "383ab1e60679bab570df23f52a4e316903492421e6eafd3b07b3063a0b2cbfc1",
+    "size_bytes": 22810501
+  },
+  {
+    "dest": "assets/textures/menu_sunrise_4k.hdr",
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/spruit_sunrise_4k.hdr",
+    "name": "Poly Haven spruit_sunrise (4K HDRI)",
+    "author": "Greg Zaal",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/spruit_sunrise",
+    "sha256": "b5654f184ffa7f6e4f08d6ac5c59b46556f384dfdc2c9e8f3b982c8f4aff5b46",
+    "size_bytes": 23830974
+  },
+  {
+    "dest": "assets/textures/forest_ibl_4k.hdr",
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/autumn_forest_04_4k.hdr",
+    "name": "Poly Haven autumn_forest_04 (4K HDRI)",
+    "author": "Alexander Scholten",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/autumn_forest_04",
+    "sha256": "bbe572bfd985e169d762605a356398fa376a9e85b468a1ebea48d4f5986c7528",
+    "size_bytes": 30215494
+  },
+  {
+    "dest": "assets/environments/cave/pillar_decorated.glb",
+    "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/pillar_decorated.gltf.glb",
+    "name": "KayKit Decorated Sanctuary Pillar",
+    "author": "Kay Lousberg (KayKit)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0",
+    "sha256": "eecf7d454a1b6767a113e2490cb1536134abea0b57329a50cf2250d3ed8e2f65",
+    "size_bytes": 62460
+  },
+  {
+    "dest": "assets/environments/cave/torch_lit.glb",
+    "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/torch_lit.gltf.glb",
+    "name": "KayKit Lit Dungeon Torch",
+    "author": "Kay Lousberg (KayKit)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0",
+    "sha256": "45fcfeb3b129722019d42aef0acae8f6c5f8f6dbdf5d3346ceea1f084b69b396",
+    "size_bytes": 31244
+  },
+  {
+    "dest": "assets/environments/cave/Floor_Tile_Large.glb",
+    "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf/floor_tile_large.gltf.glb",
+    "name": "KayKit Sanctuary Stone Floor Tile",
+    "author": "Kay Lousberg (KayKit)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0",
+    "sha256": "5b6bbbc683f6729d094732056f157a928435de97ec3cf94c341c7465907fe17b",
+    "size_bytes": 28100
   }
 ]

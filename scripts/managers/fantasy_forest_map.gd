@@ -12,9 +12,10 @@ func _ready() -> void:
 
 func _build_environment_and_lighting() -> void:
 	var env := Environment.new()
-	if ResourceLoader.exists("res://assets/textures/forest_sky_2k.hdr"):
+	var hdr_path := "res://assets/textures/forest_ibl_4k.hdr" if (GameManager.graphics_quality == GameManager.GraphicsPreset.HIGH and ResourceLoader.exists("res://assets/textures/forest_ibl_4k.hdr")) else "res://assets/textures/forest_sky_2k.hdr"
+	if ResourceLoader.exists(hdr_path):
 		var sky_mat := PanoramaSkyMaterial.new()
-		sky_mat.panorama = load("res://assets/textures/forest_sky_2k.hdr") as Texture2D
+		sky_mat.panorama = load(hdr_path) as Texture2D
 		sky_mat.energy_multiplier = 1.05
 		var sky := Sky.new()
 		sky.sky_material = sky_mat
@@ -83,19 +84,52 @@ func _build_terrain_and_paths() -> void:
 	add_child(ground_body)
 
 	# Con đường đá cổ dẫn qua các khu vực chiến đấu tới Đấu trường Boss & Cổng Hang Động
-	var road_mat := PBRMaterialHelper.make_pbr_material("ancient_ruins", Vector3(8, 24, 8), Color(0.45, 0.44, 0.40))
+	var road_mat := PBRMaterialHelper.make_pbr_material("sanctuary_cobble", Vector3(6, 18, 6), Color(0.45, 0.44, 0.40))
+	var trail_mat := PBRMaterialHelper.make_pbr_material("forest_trail", Vector3(8, 8, 8), Color(0.35, 0.28, 0.20))
+	var ruins_mat := PBRMaterialHelper.make_pbr_material("ruins_brick", Vector3(6, 6, 6), Color(0.42, 0.40, 0.38))
 	for seg in [
-		{"pos": Vector3(0, 0.03, 18), "sz": Vector2(5.5, 36.0)},
-		{"pos": Vector3(0, 0.03, -18), "sz": Vector2(6.0, 36.0)},
-		{"pos": Vector3(18, 0.03, -6), "sz": Vector2(32.0, 4.8)},
+		{"pos": Vector3(0, 0.03, 18), "sz": Vector2(5.5, 36.0), "mat": trail_mat},
+		{"pos": Vector3(0, 0.03, -18), "sz": Vector2(6.0, 36.0), "mat": road_mat},
+		{"pos": Vector3(18, 0.03, -6), "sz": Vector2(32.0, 4.8), "mat": road_mat},
 	]:
 		var rmesh := MeshInstance3D.new()
 		var rplane := PlaneMesh.new()
 		rplane.size = seg["sz"]
 		rmesh.mesh = rplane
 		rmesh.position = seg["pos"]
-		rmesh.material_override = road_mat
+		rmesh.material_override = seg["mat"]
 		add_child(rmesh)
+
+	# Hồ suối linh khí trong vắt bên cạnh Thánh đường Rừng Thiêng (Shader nước sóng đôi + nền đá suối PBR 2K)
+	var bed := MeshInstance3D.new()
+	var bed_plane := PlaneMesh.new()
+	bed_plane.size = Vector2(16.0, 11.0)
+	bed.mesh = bed_plane
+	bed.position = Vector3(-20.0, 0.02, 8.0)
+	bed.material_override = PBRMaterialHelper.make_pbr_material("stream_bed", Vector3(5, 5, 5), Color(0.28, 0.32, 0.34))
+	add_child(bed)
+
+	if ResourceLoader.exists("res://shaders/water_stream.gdshader"):
+		var water := MeshInstance3D.new()
+		var wplane := PlaneMesh.new()
+		wplane.size = Vector2(15.2, 10.2)
+		water.mesh = wplane
+		water.position = Vector3(-20.0, 0.07, 8.0)
+		var wmat := ShaderMaterial.new()
+		wmat.shader = load("res://shaders/water_stream.gdshader") as Shader
+		water.material_override = wmat
+		add_child(water)
+
+	# Thân đại thụ cổ ngữ phủ vỏ cây 2K PBR bên rìa hồ
+	var trunk := MeshInstance3D.new()
+	var tcyl := CylinderMesh.new()
+	tcyl.top_radius = 1.15
+	tcyl.bottom_radius = 1.65
+	tcyl.height = 5.5
+	trunk.mesh = tcyl
+	trunk.position = Vector3(-26.0, 2.5, 8.0)
+	trunk.material_override = PBRMaterialHelper.make_pbr_material("sacred_bark", Vector3(3, 3, 3), Color(0.28, 0.20, 0.14))
+	add_child(trunk)
 
 	# Nền Đấu trường Boss Rừng Thiêng (Bắc)
 	var arena := MeshInstance3D.new()
@@ -105,7 +139,7 @@ func _build_terrain_and_paths() -> void:
 	cyl.height = 0.22
 	arena.mesh = cyl
 	arena.position = Vector3(0.0, 0.08, -34.0)
-	arena.material_override = road_mat
+	arena.material_override = ruins_mat
 	add_child(arena)
 
 	# Tường biên tự nhiên vô hình + vách đá chặn rìa bản đồ
@@ -188,11 +222,13 @@ func _scatter_forest_props() -> void:
 		var upath: String = underbrush_paths[i % underbrush_paths.size()]
 		_place_glb_prop(upath, Vector3(ux, 0.0, uz), rng.randf_range(0.95, 1.55), rng.randf() * TAU, false, 0.0, null, 55.0)
 
-	# Cột đá cổ tích quanh Đấu trường Boss Rừng Thiêng
+	# Cột đá cổ tích & gạch nền Thánh đường quanh Đấu trường Boss Rừng Thiêng
+	var pillar_path := "res://assets/environments/cave/pillar_decorated.glb" if ResourceLoader.exists("res://assets/environments/cave/pillar_decorated.glb") else "res://assets/environments/cave/Column.glb"
 	for i in range(6):
 		var a := (float(i) / 6.0) * TAU + 0.25
 		var cpos := Vector3(cos(a) * 12.2, 0.0, -34.0 + sin(a) * 12.2)
-		_place_glb_prop("res://assets/environments/cave/Column.glb", cpos, 1.45, -a, true, 0.65)
+		_place_glb_prop(pillar_path, cpos, 1.45, -a, true, 0.65)
+	_place_glb_prop("res://assets/environments/cave/Floor_Tile_Large.glb", Vector3(0.0, 0.05, -21.0), 1.5, 0.0, false)
 
 func _place_glb_prop(
 	path: String,

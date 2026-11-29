@@ -143,3 +143,78 @@ static func spawn_thunder_pillar(parent_scene: Node, strike_pos: Vector3) -> voi
 	tw.tween_property(bolt, "scale", Vector3(0.1, 1.0, 0.1), 0.36)
 	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.36)
 	tw.finished.connect(bolt.queue_free)
+
+static func spawn_weapon_slash_arc(parent_scene: Node, origin_pos: Vector3, yaw_rad: float, col: Color = Color(1.0, 0.85, 0.38, 0.92), radius: float = 2.4) -> void:
+	if not is_instance_valid(parent_scene) or not ResourceLoader.exists("res://shaders/weapon_slash_arc.gdshader"):
+		return
+	var mi := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(radius * 2.0, radius * 2.0)
+	mi.mesh = pm
+	var smat := ShaderMaterial.new()
+	smat.shader = load("res://shaders/weapon_slash_arc.gdshader") as Shader
+	smat.set_shader_parameter("slash_color", col)
+	smat.set_shader_parameter("fade_t", 0.0)
+	mi.material_override = smat
+	parent_scene.add_child(mi)
+	mi.global_position = origin_pos + Vector3(0.0, 1.05, 0.0)
+	mi.rotation = Vector3(0.0, yaw_rad - PI * 0.5, randf_range(-0.22, 0.22))
+
+	var tw := mi.create_tween()
+	tw.tween_method(func(v: float) -> void:
+		if is_instance_valid(mi):
+			smat.set_shader_parameter("fade_t", v)
+	, 0.0, 1.0, 0.22)
+	tw.finished.connect(mi.queue_free)
+
+static func spawn_level_up_burst(parent_scene: Node, world_pos: Vector3) -> void:
+	if not is_instance_valid(parent_scene):
+		return
+	spawn_aoe_ring(parent_scene, world_pos, 3.4, Color(1.0, 0.88, 0.32, 0.95), 0.72)
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.amount = 28
+	p.lifetime = 0.95
+	p.explosiveness = 0.85
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.9
+	p.gravity = Vector3(0.0, 5.5, 0.0)
+	var q := QuadMesh.new()
+	q.size = Vector2(0.16, 0.16)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_color = Color(1.0, 0.92, 0.42)
+	q.material = m
+	p.mesh = q
+	parent_scene.add_child(p)
+	p.global_position = world_pos + Vector3(0.0, 0.6, 0.0)
+	p.emitting = true
+	parent_scene.get_tree().create_timer(1.1).timeout.connect(p.queue_free)
+
+static func spawn_death_soul_burst(parent_scene: Node, world_pos: Vector3, is_boss: bool = false) -> void:
+	if not is_instance_valid(parent_scene):
+		return
+	var col := Color(1.0, 0.36, 0.68, 0.95) if is_boss else Color(0.55, 0.85, 1.0, 0.90)
+	spawn_aoe_ring(parent_scene, world_pos, 4.2 if is_boss else 2.0, col, 0.55)
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.amount = 32 if is_boss else 16
+	p.lifetime = 0.80
+	p.explosiveness = 0.92
+	p.spread = 180.0
+	p.initial_velocity_min = 2.5
+	p.initial_velocity_max = 6.2
+	p.gravity = Vector3(0.0, 2.8, 0.0)
+	var q := QuadMesh.new()
+	q.size = Vector2(0.18, 0.18)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_color = col
+	q.material = m
+	p.mesh = q
+	parent_scene.add_child(p)
+	p.global_position = world_pos + Vector3(0.0, 1.0, 0.0)
+	p.emitting = true
+	parent_scene.get_tree().create_timer(0.95).timeout.connect(p.queue_free)

@@ -69,3 +69,13 @@ Tài liệu này ghi nhận đầy đủ nguồn gốc, tác giả, giấy phép
 | **`combat.ogg` (*16-Bit Battle Theme I Loop*)** | OpenGameArt CC0 Mirror | OpenGameArt CC0 Contributors | CC0 1.0 Universal | https://opengameart.org/content/16-bit-battle-theme-i | Public Domain (CC0). |
 | **Bộ 12 SFX hành động (`footstep`, `jump`, `land`, `sword_swing_1..3`, `hit_impact`, `dodge`, `player_hurt`, `monster_attack`, `item_pickup`, `ui_click`)** | Kenney RPG Audio Pack | Kenney Vleugels (`kenney.nl`) | CC0 1.0 Universal | https://kenney.nl/assets/rpg-audio | Public Domain (CC0). |
 | **Bộ 8 SFX phép thuật & Boss (`skill_1..3`, `monster_growl`, `boss_intro`, `boss_attack`, `level_up`, `portal_warp`)** | Tổng hợp DSP nội bộ bằng `tools/fetch_stage7_audio.py` | Dự án FANTASY RPG | CC0 1.0 Universal | `res://assets/audio/sfx/` | Không yêu cầu ghi công bổ sung. |
+
+---
+
+## 7. Vật liệu PBR 2K Bổ sung, HDRI 4K & Đạo cụ Thánh Đường (Giai đoạn 8)
+
+| Tên | Nguồn tải | Tác giả | License | Link nguồn | Điều kiện ghi công |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Poly Haven 2K PBR Sets (`cobblestone_floor_08`, `castle_brick_broken_06`, `bark_willow`, `rusty_metal_02`, `coast_sand_rocks_02`, `mud_forest`, `rock_face_03`, `metal_plate`)** | Poly Haven (`dl.polyhaven.org`) | Poly Haven Contributors | CC0 1.0 Universal | https://polyhaven.com/textures | Public Domain (CC0). |
+| **Poly Haven 4K Sky HDRIs (`spruit_sunrise_4k.hdr`, `autumn_forest_04_4k.hdr`)** | Poly Haven (`dl.polyhaven.org`) | Greg Zaal (`polyhaven.com`) | CC0 1.0 Universal | https://polyhaven.com/hdris | Public Domain (CC0). |
+| **KayKit Dungeon Remastered Props (`chest_large_gold`, `pillar_decorated`, `torch_lit`, `floor_tile_large`)** | KayKit Dungeon Remastered 1.0 | Kay Lousberg (`kaylousberg.com`) | CC0 1.0 Universal | https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0 | Public Domain (CC0). |

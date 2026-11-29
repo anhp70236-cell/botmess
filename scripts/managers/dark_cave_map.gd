@@ -69,24 +69,52 @@ func _build_cavern_shell_and_paths() -> void:
 	add_child(floor_sb)
 
 	# Vòm trần hang động cao 16m tạo không gian ngầm chân thực mà không cản trở Camera góc nhìn thứ ba
+	var vault_mat := PBRMaterialHelper.make_pbr_material("cavern_vault", Vector3(16, 16, 16), Color(0.14, 0.15, 0.20))
+	var iron_mat := PBRMaterialHelper.make_pbr_material("abyss_iron", Vector3(6, 6, 6), Color(0.22, 0.20, 0.24))
+	var steel_mat := PBRMaterialHelper.make_pbr_material("royal_steel", Vector3(8, 8, 8), Color(0.30, 0.34, 0.42))
+
 	var ceiling := MeshInstance3D.new()
 	var cplane := PlaneMesh.new()
 	cplane.size = Vector2(106.0, 106.0)
 	ceiling.mesh = cplane
 	ceiling.position = Vector3(0.0, 16.5, 0.0)
 	ceiling.rotation_degrees.x = 180.0
-	ceiling.material_override = cave_mat
+	ceiling.material_override = vault_mat
 	add_child(ceiling)
 
-	# Bệ tế đàn Đấu trường Minh Vương Hắc Động
+	# Dòng sông ngầm phát quang chạy bên sườn hang động
+	if ResourceLoader.exists("res://shaders/water_stream.gdshader"):
+		var river := MeshInstance3D.new()
+		var rplane := PlaneMesh.new()
+		rplane.size = Vector2(9.0, 56.0)
+		river.mesh = rplane
+		river.position = Vector3(-19.5, 0.05, 0.0)
+		var rmat := ShaderMaterial.new()
+		rmat.shader = load("res://shaders/water_stream.gdshader") as Shader
+		rmat.set_shader_parameter("shallow_color", Color(0.24, 0.72, 1.0, 0.85))
+		rmat.set_shader_parameter("deep_color", Color(0.06, 0.10, 0.28, 0.96))
+		river.material_override = rmat
+		add_child(river)
+
+	# Bệ tế đàn Đấu trường Minh Vương Hắc Động (vòng ngoài sắt cổ gỉ + tâm thép hoàng gia PBR 2K)
+	var outer_ring := MeshInstance3D.new()
+	var ocyl := CylinderMesh.new()
+	ocyl.top_radius = 14.2
+	ocyl.bottom_radius = 14.8
+	ocyl.height = 0.18
+	outer_ring.mesh = ocyl
+	outer_ring.position = Vector3(0.0, 0.08, -32.0)
+	outer_ring.material_override = iron_mat
+	add_child(outer_ring)
+
 	var throne := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
-	cyl.top_radius = 13.0
-	cyl.bottom_radius = 14.0
+	cyl.top_radius = 12.6
+	cyl.bottom_radius = 13.4
 	cyl.height = 0.28
 	throne.mesh = cyl
-	throne.position = Vector3(0.0, 0.12, -32.0)
-	throne.material_override = altar_mat
+	throne.position = Vector3(0.0, 0.14, -32.0)
+	throne.material_override = steel_mat
 	add_child(throne)
 
 	# Tường đá bao quanh hang động
@@ -217,7 +245,7 @@ func _spawn_standing_torch(pos: Vector3) -> void:
 	holder.position = pos
 	add_child(holder)
 
-	for candidate in ["res://assets/environments/cave/Candelabrum_tall.glb", "res://assets/environments/cave/Torch.glb"]:
+	for candidate in ["res://assets/environments/cave/torch_lit.glb", "res://assets/environments/cave/Candelabrum_tall.glb", "res://assets/environments/cave/Torch.glb"]:
 		if ResourceLoader.exists(candidate):
 			var inst := (load(candidate) as PackedScene).instantiate() as Node3D
 			inst.scale = Vector3.ONE * 1.35

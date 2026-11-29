@@ -286,6 +286,7 @@ func gain_experience(exp_amount: int) -> void:
 		hp_changed.emit(current_hp, max_hp)
 		energy_changed.emit(current_energy, max_energy)
 		_play_sfx("level_up")
+		CombatVFXFactory.spawn_level_up_burst(get_tree().current_scene, global_position)
 		leveled_up.emit(level, {
 			"max_hp": max_hp,
 			"max_energy": max_energy,

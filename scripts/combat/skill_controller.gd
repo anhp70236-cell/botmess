@@ -77,6 +77,9 @@ func execute_combo_hit(combo_step: int) -> void:
 		(melee_shape.shape as BoxShape3D).size = Vector3(2.35, 1.8, reach)
 		melee_shape.position = Vector3(0.0, 1.0, reach * 0.54)
 
+	var arc_col := Color(0.45, 0.90, 1.0, 0.92) if combo_step < 3 else Color(1.0, 0.82, 0.30, 0.96)
+	CombatVFXFactory.spawn_weapon_slash_arc(get_tree().current_scene, player.global_position, player.visual_pivot.rotation.y, arc_col, reach * 0.92)
+
 	melee_hitbox.trigger_swing(
 		0.24,
 		player.get_total_attack(),

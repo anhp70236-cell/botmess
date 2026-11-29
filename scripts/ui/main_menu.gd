@@ -69,10 +69,20 @@ func _build_live_3d_background() -> void:
 	sub_vp.add_child(root3d)
 
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.05, 0.08, 0.16)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.26, 0.38, 0.62)
+	if ResourceLoader.exists("res://assets/textures/menu_sunrise_4k.hdr"):
+		var sky_mat := PanoramaSkyMaterial.new()
+		sky_mat.panorama = load("res://assets/textures/menu_sunrise_4k.hdr") as Texture2D
+		sky_mat.energy_multiplier = 0.85
+		var sky := Sky.new()
+		sky.sky_material = sky_mat
+		env.background_mode = Environment.BG_SKY
+		env.sky = sky
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	else:
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color(0.05, 0.08, 0.16)
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(0.26, 0.38, 0.62)
 	env.ambient_light_energy = 0.85
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.glow_enabled = true

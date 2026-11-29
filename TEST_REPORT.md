@@ -53,3 +53,10 @@ Báo cáo ghi nhận kết quả kiểm thử tự động và thực nghiệm q
 | :--- | :---: | :--- |
 | `AudioManager` 7 bản nhạc OGG & 20 SFX | ĐẠT | Chuyển nhạc mượt (Crossfade) không chồng âm, điều chỉnh độc lập 3 bus `Music`, `SFX`, `UI` + tiếng vang `CaveSFX`. |
 | Giao diện Main Menu, HUD, Pause/Túi đồ, Settings, Victory & Game Over | ĐẠT | Toàn bộ tiếng Việt chuẩn Safe Area iPhone Landscape, hỗ trợ mở Túi đồ dùng thuốc/đổi trang bị ngay trong trận. |
+
+## Giai đoạn 8 — Visual Polish (2K PBR, 4K HDRI, Shaders & Particles)
+| Hạng mục | Kết quả | Chi tiết kiểm chứng |
+| :--- | :---: | :--- |
+| Mở rộng 12 bộ vật liệu PBR 2K & HDRI 4K | ĐẠT | Toàn bộ Albedo + NormalGL + AO/Roughness/Metallic gắn trực tiếp lên đường đá, vỏ đại thụ, lòng suối, vòm hang, bệ sắt và sảnh Menu 3D. |
+| Shader nước sóng đôi & vệt kiếm phát sáng | ĐẠT | `water_stream.gdshader` + `weapon_slash_arc.gdshader` biên dịch sạch trên Mobile/Metal renderer. |
+| Hiệu ứng Lên cấp & Tan biến linh hồn khi chết | ĐẠT | Kết nối trực tiếp vào sự kiện `gain_experience` và `AIState.DEATH`. |

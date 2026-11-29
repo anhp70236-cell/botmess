@@ -248,6 +248,7 @@ func _enter_death_state() -> void:
 	collision_mask = 1
 	_refresh_overhead_bar()
 	_play_anim("death", 0.08, 1.0, true)
+	CombatVFXFactory.spawn_death_soul_burst(get_tree().current_scene, global_position, is_in_group("bosses"))
 
 	# Thưởng EXP, Vàng, Nhiệm vụ & Rơi vật phẩm thực tế
 	var p := get_tree().get_first_node_in_group("player") as PlayerController
