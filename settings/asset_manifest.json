@@ -478,5 +478,195 @@
     "source_page": "https://polyhaven.com/a/kloppenheim_02",
     "sha256": "c119c42e55d1df602e820f1a0234ccab7714cdf56afc3ca9d44543ad58492767",
     "size_bytes": 6936669
+  },
+  {
+    "dest": "assets/audio/music/main_menu.ogg",
+    "url": "https://raw.githubusercontent.com/zuujis-cc0/opengameart-music/main/an-untold-legend/an_untold_legend_v2_1.ogg",
+    "name": "An Untold Legend (Main Menu Theme)",
+    "author": "OpenGameArt CC0 Contributors",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://opengameart.org/content/an-untold-legend",
+    "sha256": "b19128541e256d6e369adc05198938574785d58a5c3f43374d0154265b10148c",
+    "size_bytes": 6279047
+  },
+  {
+    "dest": "assets/audio/music/forest.ogg",
+    "url": "https://raw.githubusercontent.com/zuujis-cc0/opengameart-music/main/album-1-0/album_1_0/Album_1/garden2.ogg",
+    "name": "Sacred Garden (Fantasy Forest Theme)",
+    "author": "OpenGameArt CC0 Contributors",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://opengameart.org/content/album-1-0",
+    "sha256": "beadb551accad6f948df13cd591c684341795a90bec620fddbcc10ff6947c31a",
+    "size_bytes": 4486018
+  },
+  {
+    "dest": "assets/audio/music/cave.ogg",
+    "url": "https://raw.githubusercontent.com/zuujis-cc0/opengameart-music/main/album-1-0/album_1_0/Album_1/deep.ogg",
+    "name": "Deep Cavern (Dark Cave Theme)",
+    "author": "OpenGameArt CC0 Contributors",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://opengameart.org/content/album-1-0",
+    "sha256": "046d9a201dac4150534d9b47b1d54db084f5aff779b45c940ae2084e595bc905",
+    "size_bytes": 3110575
+  },
+  {
+    "dest": "assets/audio/music/combat.ogg",
+    "url": "https://raw.githubusercontent.com/zuujis-cc0/opengameart-music/main/16-bit-battle-theme-i/battle_theme_i/battle_theme_I/01.%20Battle%20Theme%20I%20%28loop%29.ogg",
+    "name": "Battle Theme I (Combat Loop)",
+    "author": "OpenGameArt CC0 Contributors",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://opengameart.org/content/16-bit-battle-theme-i",
+    "sha256": "385a69152bbda24509330c85ed39e95ac891ce18829b9daea8762f8d506acc94",
+    "size_bytes": 2400222
+  },
+  {
+    "dest": "assets/audio/music/boss.ogg",
+    "url": "https://raw.githubusercontent.com/zuujis-cc0/opengameart-music/main/album-1-0/album_1_0/Album_1/Gates_2.ogg",
+    "name": "Gates of Fury (Boss Battle Theme)",
+    "author": "OpenGameArt CC0 Contributors",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://opengameart.org/content/album-1-0",
+    "sha256": "0bcdf9f5c6f6e1fd380cdf07fdae4d2b4011bb47c489428d11199dfc30cca5ab",
+    "size_bytes": 4525361
+  },
+  {
+    "dest": "assets/audio/music/victory.ogg",
+    "url": "https://raw.githubusercontent.com/zuujis-cc0/opengameart-music/main/album-1-0/album_1_0/Album_1/Great.ogg",
+    "name": "Triumph Fanfare (Victory Theme)",
+    "author": "OpenGameArt CC0 Contributors",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://opengameart.org/content/album-1-0",
+    "sha256": "60bafeb758fb951033451f30204d2fb462e422b7c665be0af18fd8867be506db",
+    "size_bytes": 3967056
+  },
+  {
+    "dest": "assets/audio/music/game_over.ogg",
+    "url": "https://raw.githubusercontent.com/zuujis-cc0/opengameart-music/main/album-1-0/album_1_0/Album_1/Desolate_6.ogg",
+    "name": "Desolate Fall (Game Over Theme)",
+    "author": "OpenGameArt CC0 Contributors",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://opengameart.org/content/album-1-0",
+    "sha256": "67660b6841ea5883ca7bd9b7d1e9bfce61cac15383fd35c3c883c95ea958d71c",
+    "size_bytes": 5095037
+  },
+  {
+    "dest": "assets/audio/sfx/footstep.ogg",
+    "url": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/footstep_0.ogg",
+    "name": "Kenney RPG Footstep",
+    "author": "Kenney Vleugels (Kenney.nl)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://kenney.nl/assets/rpg-audio",
+    "sha256": "6fe61ef1fc3bcf0e253bf2eb64759db6cb69e2fe452f4d88cc597ecf78a3d601",
+    "size_bytes": 9475
+  },
+  {
+    "dest": "assets/audio/sfx/jump.ogg",
+    "url": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/cloth_1.ogg",
+    "name": "Kenney RPG Jump Cloth",
+    "author": "Kenney Vleugels (Kenney.nl)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://kenney.nl/assets/rpg-audio",
+    "sha256": "ddb93a3671233f95da0e0b10367f082f7eb42fa6caaddcf776410aa8833c747d",
+    "size_bytes": 16508
+  },
+  {
+    "dest": "assets/audio/sfx/land.ogg",
+    "url": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/footstep_4.ogg",
+    "name": "Kenney RPG Land",
+    "author": "Kenney Vleugels (Kenney.nl)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://kenney.nl/assets/rpg-audio",
+    "sha256": "fd264d72a7cd622b82abde202f4ed09fa7de95d34c36473ee938ce66cdf39830",
+    "size_bytes": 11303
+  },
+  {
+    "dest": "assets/audio/sfx/sword_swing_1.ogg",
+    "url": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/knife_slice.ogg",
+    "name": "Kenney RPG Sword Swing 1",
+    "author": "Kenney Vleugels (Kenney.nl)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://kenney.nl/assets/rpg-audio",
+    "sha256": "4cd96dc630bed9840c15f1dd2306da2cc56a4da26a5d3f1a03c5a7265ac5e54f",
+    "size_bytes": 15532
+  },
+  {
+    "dest": "assets/audio/sfx/sword_swing_2.ogg",
+    "url": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/knife_slice_2.ogg",
+    "name": "Kenney RPG Sword Swing 2",
+    "author": "Kenney Vleugels (Kenney.nl)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://kenney.nl/assets/rpg-audio",
+    "sha256": "6c2064d0ef988d1ec3d56868e823ea8823a5cac00f2742560052633529407def",
+    "size_bytes": 15099
+  },
+  {
+    "dest": "assets/audio/sfx/sword_swing_3.ogg",
+    "url": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/chop.ogg",
+    "name": "Kenney RPG Heavy Cleave 3",
+    "author": "Kenney Vleugels (Kenney.nl)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://kenney.nl/assets/rpg-audio",
+    "sha256": "d00c2b3c9fff07e376145c8c8c45c90e5084ec192f6ce0387db233f7b86f1486",
+    "size_bytes": 9370
+  },
+  {
+    "dest": "assets/audio/sfx/hit_impact.ogg",
+    "url": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/metal_pot_1.ogg",
+    "name": "Kenney RPG Hit Impact",
+    "author": "Kenney Vleugels (Kenney.nl)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://kenney.nl/assets/rpg-audio",
+    "sha256": "159def979e8e386c2c539f5e99cc30a080eb2dcb6c911fa2e4ccc0785b2522fd",
+    "size_bytes": 31619
+  },
+  {
+    "dest": "assets/audio/sfx/dodge.ogg",
+    "url": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/cloth_belt.ogg",
+    "name": "Kenney RPG Dodge Roll",
+    "author": "Kenney Vleugels (Kenney.nl)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://kenney.nl/assets/rpg-audio",
+    "sha256": "f29560a2aea95bbfeb643e1e8f56ec2b6f7e32f32ce4e140645a36db81de3253",
+    "size_bytes": 21491
+  },
+  {
+    "dest": "assets/audio/sfx/player_hurt.ogg",
+    "url": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/drop_leather.ogg",
+    "name": "Kenney RPG Player Hurt",
+    "author": "Kenney Vleugels (Kenney.nl)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://kenney.nl/assets/rpg-audio",
+    "sha256": "097e1d3b74949b0145fda0519d40b7e0773ab82ec4858727f95be830927e1a45",
+    "size_bytes": 11695
+  },
+  {
+    "dest": "assets/audio/sfx/monster_attack.ogg",
+    "url": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/draw_knife_1.ogg",
+    "name": "Kenney RPG Monster Strike",
+    "author": "Kenney Vleugels (Kenney.nl)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://kenney.nl/assets/rpg-audio",
+    "sha256": "276403e72c3b71c47bc24db3083970c23f8e5551ffa78f436f83483c56f3f0bb",
+    "size_bytes": 11134
+  },
+  {
+    "dest": "assets/audio/sfx/item_pickup.ogg",
+    "url": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/handle_coins.ogg",
+    "name": "Kenney RPG Item & Coin Pickup",
+    "author": "Kenney Vleugels (Kenney.nl)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://kenney.nl/assets/rpg-audio",
+    "sha256": "8a91f969e932df709df80ee124d86a51389eed9b67f22e5e716bc2bbf60d8dab",
+    "size_bytes": 25394
+  },
+  {
+    "dest": "assets/audio/sfx/ui_click.ogg",
+    "url": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/metal_click.ogg",
+    "name": "Kenney RPG UI Click",
+    "author": "Kenney Vleugels (Kenney.nl)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://kenney.nl/assets/rpg-audio",
+    "sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3",
+    "size_bytes": 13615
   }
 ]

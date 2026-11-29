@@ -226,5 +226,26 @@ func run_checks(runner: Node, world: Node3D, player: PlayerController, _hud: HUD
 		elif int(sm.get("state")["level"]) != saved_lvl:
 			errs.append("Dữ liệu khôi phục từ bản sao lưu .bak không khớp tiến trình đã lưu")
 
+	# 6. Kiểm thử Giai đoạn 7 — Giao diện (Settings, Pause/Túi đồ, Victory/Game Over) & Hệ thống Âm thanh (7 Music + 20 SFX)
+	var am := runner.get_node_or_null("/root/AudioManager")
+	if not am:
+		errs.append("Thiếu Autoload AudioManager")
+	else:
+		for mkey in ["main_menu", "forest", "cave", "combat", "boss", "victory", "game_over"]:
+			am.call("play_music", mkey, 0.05)
+			if String(am.call("get_current_music_key")) != mkey:
+				errs.append("Không chuyển được bản nhạc: " + mkey)
+		am.call("set_bus_linear_volume", "Music", 0.65)
+		am.call("set_bus_linear_volume", "SFX", 0.80)
+		am.call("set_bus_linear_volume", "UI", 0.75)
+
+	for ui_scene in [
+		"res://scenes/ui/settings_menu.tscn",
+		"res://scenes/ui/pause_menu.tscn",
+		"res://scenes/ui/result_screen.tscn",
+	]:
+		if not ResourceLoader.exists(ui_scene):
+			errs.append("Thiếu màn hình giao diện: " + ui_scene)
+
 	await tree.process_frame
 	return errs

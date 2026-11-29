@@ -57,3 +57,15 @@ Tài liệu này ghi nhận đầy đủ nguồn gốc, tác giả, giấy phép
 | **Poly Haven `aerial_rocks_02` 2K PBR (Albedo, NormalGL, ARM)** | Poly Haven | Rob Tuytel & Poly Haven Contributors | CC0 1.0 Universal | https://polyhaven.com/a/aerial_rocks_02 | Public Domain (CC0). |
 | **Poly Haven `medieval_blocks_05` 2K PBR (Albedo, NormalGL, ARM)** | Poly Haven | Amal Kumar & Poly Haven Contributors | CC0 1.0 Universal | https://polyhaven.com/a/medieval_blocks_05 | Public Domain (CC0). |
 | **Poly Haven `forest_slope` 2K HDRI & `kloppenheim_02` 2K HDRI** | Poly Haven | Greg Zaal (`polyhaven.com`) | CC0 1.0 Universal | https://polyhaven.com/hdris | Public Domain (CC0). |
+
+---
+
+## 6. Âm nhạc (OGG) & Hiệu ứng Âm thanh (OGG/WAV) (Giai đoạn 7)
+
+| Tên | Nguồn tải | Tác giả | License | Link nguồn | Điều kiện ghi công |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`main_menu.ogg` (*An Untold Legend*)** | OpenGameArt CC0 Mirror | OpenGameArt CC0 Contributors | CC0 1.0 Universal | https://opengameart.org/content/an-untold-legend | Public Domain (CC0). |
+| **`forest.ogg`, `cave.ogg`, `boss.ogg`, `victory.ogg`, `game_over.ogg` (*Album 1.0 CC0 Pack*)** | OpenGameArt CC0 Mirror | OpenGameArt CC0 Contributors | CC0 1.0 Universal | https://opengameart.org/content/album-1-0 | Public Domain (CC0). |
+| **`combat.ogg` (*16-Bit Battle Theme I Loop*)** | OpenGameArt CC0 Mirror | OpenGameArt CC0 Contributors | CC0 1.0 Universal | https://opengameart.org/content/16-bit-battle-theme-i | Public Domain (CC0). |
+| **Bộ 12 SFX hành động (`footstep`, `jump`, `land`, `sword_swing_1..3`, `hit_impact`, `dodge`, `player_hurt`, `monster_attack`, `item_pickup`, `ui_click`)** | Kenney RPG Audio Pack | Kenney Vleugels (`kenney.nl`) | CC0 1.0 Universal | https://kenney.nl/assets/rpg-audio | Public Domain (CC0). |
+| **Bộ 8 SFX phép thuật & Boss (`skill_1..3`, `monster_growl`, `boss_intro`, `boss_attack`, `level_up`, `portal_warp`)** | Tổng hợp DSP nội bộ bằng `tools/fetch_stage7_audio.py` | Dự án FANTASY RPG | CC0 1.0 Universal | `res://assets/audio/sfx/` | Không yêu cầu ghi công bổ sung. |

@@ -47,3 +47,9 @@ Báo cáo ghi nhận kết quả kiểm thử tự động và thực nghiệm q
 | Lên cấp & tăng chỉ số thực tế (HP/NL/ATK/DEF/Crit) | ĐẠT | Xác nhận cộng điểm tự động khi đủ EXP, hồi đầy HP/NL và phát tín hiệu HUD. |
 | Vật phẩm rơi 3D (`LootDrop`), Túi đồ & Trang bị | ĐẠT | Nhặt vật phẩm thực tế ngoài bản đồ, dùng bình hồi máu/năng lượng, trang bị kiếm mới cập nhật chỉ số & mesh 3D trên tay. |
 | Lưu Local SHA-256 & phục hồi tệp Save lỗi (`.bak`) | ĐẠT | Cố tình làm hỏng `fantasy_rpg_save.json` trong kiểm thử tự động → `SaveManager` tự phát hiện sai checksum và khôi phục nguyên vẹn từ `.bak`. |
+
+## Giai đoạn 7 — Vietnamese UI Suite & AudioManager
+| Hạng mục | Kết quả | Chi tiết kiểm chứng |
+| :--- | :---: | :--- |
+| `AudioManager` 7 bản nhạc OGG & 20 SFX | ĐẠT | Chuyển nhạc mượt (Crossfade) không chồng âm, điều chỉnh độc lập 3 bus `Music`, `SFX`, `UI` + tiếng vang `CaveSFX`. |
+| Giao diện Main Menu, HUD, Pause/Túi đồ, Settings, Victory & Game Over | ĐẠT | Toàn bộ tiếng Việt chuẩn Safe Area iPhone Landscape, hỗ trợ mở Túi đồ dùng thuốc/đổi trang bị ngay trong trận. |

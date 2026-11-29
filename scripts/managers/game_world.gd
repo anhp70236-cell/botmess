@@ -7,8 +7,8 @@ var hud: HUDController
 var active_map_node: Node3D
 var fade_rect: ColorRect
 
-var _pause_menu: Control
-var _result_screen: Control
+var _pause_menu: Node
+var _result_screen: Node
 
 func _ready() -> void:
 	_setup_core_entities()
@@ -59,7 +59,7 @@ func _setup_core_entities() -> void:
 	if ResourceLoader.exists("res://scenes/ui/pause_menu.tscn"):
 		var pm_packed := load("res://scenes/ui/pause_menu.tscn") as PackedScene
 		if pm_packed:
-			_pause_menu = pm_packed.instantiate() as Control
+			_pause_menu = pm_packed.instantiate()
 			add_child(_pause_menu)
 			if _pause_menu.has_method("bind_world"):
 				_pause_menu.call("bind_world", self, player, hud)
@@ -67,7 +67,7 @@ func _setup_core_entities() -> void:
 	if ResourceLoader.exists("res://scenes/ui/result_screen.tscn"):
 		var rs_packed := load("res://scenes/ui/result_screen.tscn") as PackedScene
 		if rs_packed:
-			_result_screen = rs_packed.instantiate() as Control
+			_result_screen = rs_packed.instantiate()
 			add_child(_result_screen)
 
 func load_map(map_id: String, spawn_tag: String = "default", with_fade: bool = true) -> void:
