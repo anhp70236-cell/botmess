@@ -1,0 +1,117 @@
+class_name ItemDatabase
+extends RefCounted
+## Cơ sở dữ liệu Vật phẩm, Vũ khí, Giáp trụ và Phụ kiện thực tế của FANTASY RPG.
+
+enum ItemCategory {
+	CONSUMABLE,
+	WEAPON,
+	ARMOR,
+	ACCESSORY,
+}
+
+const ITEMS := {
+	"potion_hp": {
+		"id": "potion_hp",
+		"name": "Bình Máu Thánh Dược",
+		"category": ItemCategory.CONSUMABLE,
+		"slot": "",
+		"desc": "Hồi phục ngay 95 Sinh Lực (HP).",
+		"heal_hp": 95.0,
+		"restore_energy": 0.0,
+		"atk": 0.0,
+		"def": 0.0,
+		"crit": 0.0,
+		"icon": "res://assets/icons/item_potion_hp.png",
+		"weapon_glb": "",
+	},
+	"potion_energy": {
+		"id": "potion_energy",
+		"name": "Bình Tinh Linh Năng Lượng",
+		"category": ItemCategory.CONSUMABLE,
+		"slot": "",
+		"desc": "Hồi phục ngay 60 Năng Lượng kỹ năng.",
+		"heal_hp": 0.0,
+		"restore_energy": 60.0,
+		"atk": 0.0,
+		"def": 0.0,
+		"crit": 0.0,
+		"icon": "res://assets/icons/item_potion_mp.png",
+		"weapon_glb": "",
+	},
+	"sword_iron": {
+		"id": "sword_iron",
+		"name": "Trường Kiếm Thép Rèn",
+		"category": ItemCategory.WEAPON,
+		"slot": "weapon",
+		"desc": "Kiếm hiệp sĩ tiêu chuẩn (+8 Tấn công).",
+		"heal_hp": 0.0,
+		"restore_energy": 0.0,
+		"atk": 8.0,
+		"def": 0.0,
+		"crit": 0.0,
+		"icon": "res://assets/icons/item_sword_iron.png",
+		"weapon_glb": "res://assets/weapons/Sword_Iron.glb",
+	},
+	"sword_flame": {
+		"id": "sword_flame",
+		"name": "Đại Kiếm Hoàng Kim Hộ Vệ",
+		"category": ItemCategory.WEAPON,
+		"slot": "weapon",
+		"desc": "Chiến lợi phẩm Boss Rừng Thiêng (+24 Tấn công, +7% Chí mạng).",
+		"heal_hp": 0.0,
+		"restore_energy": 0.0,
+		"atk": 24.0,
+		"def": 3.0,
+		"crit": 0.07,
+		"icon": "res://assets/icons/item_sword_flame.png",
+		"weapon_glb": "res://assets/weapons/Sword_Golden.glb",
+	},
+	"armor_knight": {
+		"id": "armor_knight",
+		"name": "Giáp Hiệp Sĩ Hoàng Gia",
+		"category": ItemCategory.ARMOR,
+		"slot": "armor",
+		"desc": "Giáp thép tinh luyện (+14 Phòng thủ).",
+		"heal_hp": 0.0,
+		"restore_energy": 0.0,
+		"atk": 0.0,
+		"def": 14.0,
+		"crit": 0.0,
+		"icon": "res://assets/icons/item_armor_knight.png",
+		"weapon_glb": "",
+	},
+	"ring_hunter": {
+		"id": "ring_hunter",
+		"name": "Nhẫn Thợ Săn Cổ Ngữ",
+		"category": ItemCategory.ACCESSORY,
+		"slot": "accessory",
+		"desc": "Tăng độ sắc bén đòn đánh (+6 Tấn công, +8% Chí mạng).",
+		"heal_hp": 0.0,
+		"restore_energy": 0.0,
+		"atk": 6.0,
+		"def": 0.0,
+		"crit": 0.08,
+		"icon": "res://assets/icons/item_ring_crit.png",
+		"weapon_glb": "",
+	},
+	"ring_abyss_crit": {
+		"id": "ring_abyss_crit",
+		"name": "Nhẫn Minh Vương Hắc Động",
+		"category": ItemCategory.ACCESSORY,
+		"slot": "accessory",
+		"desc": "Thánh vật Boss Hang Động (+18 Tấn công, +18% Chí mạng, +8 Phòng thủ).",
+		"heal_hp": 0.0,
+		"restore_energy": 0.0,
+		"atk": 18.0,
+		"def": 8.0,
+		"crit": 0.18,
+		"icon": "res://assets/icons/item_ring_crit.png",
+		"weapon_glb": "",
+	},
+}
+
+static func get_item(item_id: String) -> Dictionary:
+	return ITEMS.get(item_id, {})
+
+static func has_item_def(item_id: String) -> bool:
+	return ITEMS.has(item_id)

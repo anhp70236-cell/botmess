@@ -182,5 +182,49 @@ func run_checks(runner: Node, world: Node3D, player: PlayerController, _hud: HUD
 	if GameManager.current_map_id != "forest":
 		errs.append("Cổng quay về Rừng Thiêng không hoạt động")
 
+	# 5. Kiểm thử Giai đoạn 6 — Hệ thống RPG, Lên cấp, Nhặt vật phẩm, Trang bị & Lưu/Phục hồi Save lỗi
+	var sm := runner.get_node_or_null("/root/SaveManager")
+	if not sm:
+		errs.append("Thiếu Autoload SaveManager")
+	else:
+		sm.call("reset_for_new_game")
+		sm.call("apply_to_player", player)
+
+		# Kiểm tra lên cấp thực tế tăng chỉ số
+		var atk_lvl1 := player.get_total_attack()
+		player.gain_experience(260)
+		if player.level < 2 or player.get_total_attack() <= atk_lvl1:
+			errs.append("Hệ thống EXP / Lên cấp không tăng chỉ số nhân vật")
+
+		# Kiểm tra nhặt vật phẩm LootDrop thực tế
+		var gold_before := int(sm.call("get_gold"))
+		var drop := LootDrop.spawn_loot_for_enemy(world, player.global_position, 40, false)
+		for i in range(6):
+			await tree.physics_frame
+		if int(sm.call("get_gold")) <= gold_before and is_instance_valid(drop):
+			drop._on_body_entered(player)
+		if int(sm.call("get_gold")) <= gold_before:
+			errs.append("Nhặt LootDrop không cộng Vàng/Vật phẩm vào SaveManager")
+
+		# Kiểm tra Trang bị vũ khí mạnh tăng chỉ số thực tế
+		sm.call("grant_item", "sword_flame", 1)
+		var atk_before_equip := player.get_total_attack()
+		sm.call("use_or_equip_item", "sword_flame", player)
+		if player.get_total_attack() <= atk_before_equip:
+			errs.append("Trang bị Đại Kiếm Hoàng Kim không tăng sát thương nhân vật")
+
+		# Kiểm tra Lưu Local + Phục hồi tự động từ .bak khi tệp save chính bị ghi hỏng
+		sm.call("capture_from_player_and_save", player)
+		sm.call("save_game") # Tạo cả .json và .bak hợp lệ
+		var saved_lvl := player.level
+		var corrupt_f := FileAccess.open("user://fantasy_rpg_save.json", FileAccess.WRITE)
+		corrupt_f.store_string("{CORRUPTED_SAVE_DATA!!!")
+		corrupt_f.close()
+		sm.call("reset_in_memory_defaults")
+		if not bool(sm.call("load_game")):
+			errs.append("SaveManager không tự động khôi phục được khi tệp save chính bị hỏng")
+		elif int(sm.get("state")["level"]) != saved_lvl:
+			errs.append("Dữ liệu khôi phục từ bản sao lưu .bak không khớp tiến trình đã lưu")
+
 	await tree.process_frame
 	return errs

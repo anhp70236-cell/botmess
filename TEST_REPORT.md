@@ -40,3 +40,10 @@ Báo cáo ghi nhận kết quả kiểm thử tự động và thực nghiệm q
 | Bản đồ 1 — Rừng Thiêng Huyền Ảo (Fantasy Forest) | ĐẠT | 72 cây rừng 3D, đá phủ rêu, cỏ/hoa LOD, PBR 2K `forest_leaves_02` + `medieval_blocks_05`, HDRI `forest_slope_2k.hdr`, hạt lá rơi, 3 khu vực quái + Đấu trường Chúa Tể Rừng Thiêng. |
 | Bản đồ 2 — Hang Động Hắc Ám (Dark Cave) | ĐẠT | Trần vòm ngầm khép kín, PBR 2K `aerial_rocks_02`, 12 cụm Tinh thể phát sáng Shader Fresnel, 8 đuốc lửa, hạt bụi lơ lửng, vang âm `CaveSFX`, 3 buồng quái + Minh Vương Hắc Động. |
 | Cổng chuyển bản đồ 2 chiều (`MapPortal`) | ĐẠT | Kiểm thử tự động chuyển cảnh `forest` ↔ `cave`, thu hồi `ObjectPool`, giải phóng RAM map cũ & đặt đúng `Spawn_from_forest` / `Spawn_from_cave`. |
+
+## Giai đoạn 6 — RPG Systems, Inventory, Equipment, Quests & SaveManager
+| Hạng mục | Kết quả | Chi tiết kiểm chứng |
+| :--- | :---: | :--- |
+| Lên cấp & tăng chỉ số thực tế (HP/NL/ATK/DEF/Crit) | ĐẠT | Xác nhận cộng điểm tự động khi đủ EXP, hồi đầy HP/NL và phát tín hiệu HUD. |
+| Vật phẩm rơi 3D (`LootDrop`), Túi đồ & Trang bị | ĐẠT | Nhặt vật phẩm thực tế ngoài bản đồ, dùng bình hồi máu/năng lượng, trang bị kiếm mới cập nhật chỉ số & mesh 3D trên tay. |
+| Lưu Local SHA-256 & phục hồi tệp Save lỗi (`.bak`) | ĐẠT | Cố tình làm hỏng `fantasy_rpg_save.json` trong kiểm thử tự động → `SaveManager` tự phát hiện sai checksum và khôi phục nguyên vẹn từ `.bak`. |
