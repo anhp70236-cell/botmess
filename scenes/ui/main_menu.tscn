@@ -1,0 +1,183 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_menu"]
+[ext_resource type="Texture2D" path="res://assets/icons/game_logo.png" id="2_logo"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+bg_color = Color(0.05, 0.08, 0.15, 0.88)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.85, 0.68, 0.28, 0.9)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+content_margin_left = 24.0
+content_margin_top = 20.0
+content_margin_right = 24.0
+content_margin_bottom = 20.0
+
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_menu")
+
+[node name="SubViewportContainer" type="SubViewportContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+stretch = true
+
+[node name="SubViewport" type="SubViewport" parent="SubViewportContainer"]
+handle_input_locally = false
+size = Vector2i(1920, 886)
+render_target_update_mode = 4
+
+[node name="DarkVignette" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.02, 0.03, 0.08, 0.34)
+
+[node name="SafeMargin" type="MarginContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 56
+theme_override_constants/margin_top = 32
+theme_override_constants/margin_right = 56
+theme_override_constants/margin_bottom = 32
+
+[node name="HBox" type="HBoxContainer" parent="SafeMargin"]
+layout_mode = 2
+alignment = 2
+
+[node name="RightColumn" type="VBoxContainer" parent="SafeMargin/HBox"]
+custom_minimum_size = Vector2(540, 0)
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 16
+
+[node name="LogoRect" type="TextureRect" parent="SafeMargin/HBox/RightColumn"]
+custom_minimum_size = Vector2(520, 170)
+layout_mode = 2
+texture = ExtResource("2_logo")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="MenuCard" type="PanelContainer" parent="SafeMargin/HBox/RightColumn"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="ButtonsVBox" type="VBoxContainer" parent="SafeMargin/HBox/RightColumn/MenuCard"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BtnPlay" type="Button" parent="SafeMargin/HBox/RightColumn/MenuCard/ButtonsVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 58)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "⚔  CHƠI MỚI"
+
+[node name="BtnContinue" type="Button" parent="SafeMargin/HBox/RightColumn/MenuCard/ButtonsVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 54)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "▶  TIẾP TỤC HÀNH TRÌNH"
+
+[node name="BtnSettings" type="Button" parent="SafeMargin/HBox/RightColumn/MenuCard/ButtonsVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 21
+text = "⚙  CÀI ĐẶT"
+
+[node name="BtnCredits" type="Button" parent="SafeMargin/HBox/RightColumn/MenuCard/ButtonsVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 21
+text = "📜  THÔNG TIN & BẢN QUYỀN"
+
+[node name="BtnExit" type="Button" parent="SafeMargin/HBox/RightColumn/MenuCard/ButtonsVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "✕  THOÁT TRÒ CHƠI"
+
+[node name="VersionLabel" type="Label" parent="SafeMargin/HBox/RightColumn"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.78, 0.94, 0.85)
+theme_override_font_sizes/font_size = 16
+text = "Phiên bản 1.0.0 • Tối ưu 60 FPS Metal cho iPhone (Landscape)"
+horizontal_alignment = 1
+
+[node name="CreditsPanel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -420.0
+offset_top = -250.0
+offset_right = 420.0
+offset_bottom = 250.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="VBox" type="VBoxContainer" parent="CreditsPanel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="CreditsPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.44, 1)
+theme_override_font_sizes/font_size = 28
+text = "FANTASY RPG — TÀI NGUYÊN & BẢN QUYỀN"
+horizontal_alignment = 1
+
+[node name="Body" type="RichTextLabel" parent="CreditsPanel/VBox"]
+custom_minimum_size = Vector2(0, 340)
+layout_mode = 2
+size_flags_vertical = 3
+bbcode_enabled = true
+text = "[b]Engine:[/b] Godot Engine 4.7.2 Stable (MIT License)
+[b]Nhân vật & Quái 3D:[/b] KayKit Adventurers, Skeletons & Dungeon Remastered — Kay Lousberg (CC0 1.0)
+[b]Môi trường & Đạo cụ 3D:[/b] Quaternius Nature, Dungeon & RPG Items — Tomás Laulhé (CC0 1.0)
+[b]PBR Textures 2K & HDRI:[/b] Poly Haven (CC0 1.0 Public Domain)
+[b]Âm nhạc & Hiệu ứng âm thanh:[/b] Kenney RPG/Impact Audio & OpenGameArt CC0 Collection (CC0 1.0)
+
+Chi tiết đường dẫn nguồn tải và giấy phép từng tệp được ghi đầy đủ trong tệp [b]CREDITS.md[/b]."
+
+[node name="BtnCloseCredits" type="Button" parent="CreditsPanel/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 50)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 21
+text = "ĐÓNG"

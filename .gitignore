@@ -1,13 +1,27 @@
-# ── .gitignore — ESP Locator ──────────────────────────────────
+# Godot 4+ local cache & build outputs
+.godot/
 build/
-*.dylib
-*.o
-*.d
+export/
 *.ipa
-*.zip
-*.log
-.DS_Store
-xcuserdata/
+*.app/
+*.xcodeproj/
+*.xcarchive/
 DerivedData/
-*.xcworkspace
-*.xcodeproj
+
+# OS & Editor temporary files
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
+*.log
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+
+# Apple signing secrets & local credentials (never commit)
+*.p12
+*.cer
+*.mobileprovision
+*.key
+.env

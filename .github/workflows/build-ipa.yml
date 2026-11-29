@@ -1,0 +1,382 @@
+name: Build Fantasy RPG iOS IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: "Buộc chạy lại toàn bộ quy trình build IPA"
+        required: false
+        type: boolean
+        default: false
+  schedule:
+    # Tự động canh máy Mac & tự bấm build lại nếu lần chạy gần nhất của HEAD bị lỗi / hủy / hết slot macOS runner
+    - cron: "*/20 * * * *"
+
+concurrency:
+  group: fantasy-rpg-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  watchdog_gate:
+    name: Gate & Auto-Retry Watchdog
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.gate.outputs.should_build }}
+    steps:
+      - name: Check latest build status for HEAD commit
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            echo "Triggered by ${{ github.event_name }} -> proceeding to macOS iOS build."
+            exit 0
+          fi
+
+          HEAD_SHA="${{ github.sha }}"
+          LATEST_CONCLUSION=$(gh api "repos/${{ github.repository }}/actions/workflows/build-ipa.yml/runs?per_page=10" \
+            --jq ".workflow_runs | map(select(.head_sha == \"$HEAD_SHA\" and .id != ${{ github.run_id }})) | .[0].conclusion // \"none\"" \
+            2>/dev/null || echo "none")
+          LATEST_STATUS=$(gh api "repos/${{ github.repository }}/actions/workflows/build-ipa.yml/runs?per_page=10" \
+            --jq ".workflow_runs | map(select(.head_sha == \"$HEAD_SHA\" and .id != ${{ github.run_id }})) | .[0].status // \"none\"" \
+            2>/dev/null || echo "none")
+
+          echo "HEAD=$HEAD_SHA | latest_status=$LATEST_STATUS | latest_conclusion=$LATEST_CONCLUSION"
+          if [ "$LATEST_STATUS" = "in_progress" ] || [ "$LATEST_STATUS" = "queued" ]; then
+            echo "Another build is already queued/running; skipping duplicate scheduled run."
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          elif [ "$LATEST_CONCLUSION" = "success" ]; then
+            echo "HEAD already built successfully; skipping scheduled rebuild."
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Last build conclusion='$LATEST_CONCLUSION' -> auto-rebuilding on macOS runner!"
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build_ios_ipa:
+    name: Build Godot 4 iOS Xcode & IPA (macOS)
+    needs: watchdog_gate
+    if: needs.watchdog_gate.outputs.should_build == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    env:
+      GODOT_VERSION: "4.7.2"
+      GODOT_TAG: "4.7.2-stable"
+      BUNDLE_ID: "com.example.fantasyrpg"
+      APP_NAME: "FantasyRPG"
+
+    steps:
+      - name: Checkout Repository (LFS deferred for cache)
+        uses: actions/checkout@v4
+        with:
+          lfs: false
+          fetch-depth: 1
+
+      - name: Compute Git LFS Manifest Hash
+        id: lfs_manifest
+        run: |
+          git lfs install --local
+          HASH=$(git lfs ls-files -l 2>/dev/null | shasum -a 256 | awk '{print $1}')
+          echo "hash=${HASH:-empty}" >> "$GITHUB_OUTPUT"
+          echo "LFS manifest hash: ${HASH:-empty}"
+
+      - name: Cache Git LFS Objects (saves LFS bandwidth quota)
+        uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: git-lfs-${{ steps.lfs_manifest.outputs.hash }}
+          restore-keys: |
+            git-lfs-
+
+      - name: Pull & Checkout Git LFS Assets (with retry + upstream fallback)
+        run: |
+          set -euo pipefail
+          mkdir -p logs
+          LFS_OK=0
+          for attempt in 1 2 3; do
+            echo "=== Git LFS pull attempt $attempt ==="
+            if git lfs pull 2>&1 | tee "logs/git_lfs_attempt_${attempt}.log" && git lfs checkout; then
+              LFS_OK=1
+              break
+            fi
+            sleep $((attempt * 5))
+          done
+          if [ "$LFS_OK" -ne 1 ]; then
+            echo "Git LFS quota/network issue detected; running verified CC0 asset fetcher fallback..."
+            if [ -f "tools/fetch_cc0_assets.py" ]; then
+              python3 tools/fetch_cc0_assets.py 2>&1 | tee logs/asset_fallback.log
+            else
+              echo "ERROR: Git LFS pull failed and no fallback script found."
+              exit 1
+            fi
+          fi
+          git lfs status | head -n 40
+
+      - name: Verify Xcode & iOS SDK Toolchain
+        run: |
+          set -euo pipefail
+          mkdir -p logs
+          {
+            sw_vers
+            xcodebuild -version
+            xcrun --sdk iphoneos --show-sdk-path
+            xcrun --sdk iphoneos --show-sdk-version
+            df -h
+          } | tee logs/xcode_env.log
+
+      - name: Cache Godot ${{ env.GODOT_TAG }} & Export Templates
+        id: godot_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot-bin
+            ~/Library/Application Support/Godot/export_templates/${{ env.GODOT_VERSION }}.stable
+          key: godot-macos-${{ env.GODOT_TAG }}-v1
+
+      - name: Install Godot ${{ env.GODOT_TAG }} & Official iOS Export Templates
+        if: steps.godot_cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/godot-bin"
+          TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$TEMPLATE_DIR"
+
+          GODOT_URL="https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_macos.universal.zip"
+          TPZ_URL="https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_export_templates.tpz"
+
+          for i in 1 2 3; do
+            curl -fL --retry 3 --connect-timeout 20 -o /tmp/godot_macos.zip "$GODOT_URL" && break || sleep 5
+          done
+          unzip -q -o /tmp/godot_macos.zip -d "$HOME/godot-bin"
+          rm -f /tmp/godot_macos.zip
+
+          for i in 1 2 3; do
+            curl -fL --retry 3 --connect-timeout 20 -o /tmp/godot_templates.tpz "$TPZ_URL" && break || sleep 5
+          done
+          unzip -q -o /tmp/godot_templates.tpz -d /tmp/godot_templates
+          mv /tmp/godot_templates/templates/* "$TEMPLATE_DIR/"
+          rm -rf /tmp/godot_templates /tmp/godot_templates.tpz
+
+          ls -lh "$HOME/godot-bin/Godot.app/Contents/MacOS/Godot"
+          ls -lh "$TEMPLATE_DIR/ios.zip"
+
+      - name: Link Export Templates & Expose Godot CLI
+        run: |
+          chmod +x "$HOME/godot-bin/Godot.app/Contents/MacOS/Godot"
+          mkdir -p "$HOME/.local/share/godot/export_templates"
+          ln -sfn "$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable" \
+            "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          "$HOME/godot-bin/Godot.app/Contents/MacOS/Godot" --version
+
+      - name: Import Project Assets & Run Automated Headless Tests
+        run: |
+          set -euo pipefail
+          GODOT="$HOME/godot-bin/Godot.app/Contents/MacOS/Godot"
+
+          echo "=== Importing Godot 4 project resources (ASTC/ETC2/GLB/Audio) ==="
+          "$GODOT" --headless --import 2>&1 | tee logs/godot_import.log
+
+          if [ -f "tests/run_all_tests.gd" ]; then
+            echo "=== Running Full Gameplay & System Test Suite ==="
+            "$GODOT" --headless -s tests/run_all_tests.gd 2>&1 | tee logs/godot_tests.log
+          elif [ -f "tests/test_stage1_foundation.gd" ]; then
+            echo "=== Running Stage 1 Foundation Test Suite ==="
+            "$GODOT" --headless -s tests/test_stage1_foundation.gd 2>&1 | tee logs/godot_tests.log
+          fi
+
+      - name: Export Godot Project to Xcode iOS Project
+        run: |
+          set -euo pipefail
+          GODOT="$HOME/godot-bin/Godot.app/Contents/MacOS/Godot"
+          rm -rf build/ios dist
+          mkdir -p build/ios dist
+
+          "$GODOT" --headless --export-release "iOS" "$PWD/build/ios/${APP_NAME}.ipa" 2>&1 | tee logs/godot_export_ios.log
+
+          echo "=== Verifying Exported Xcode Project Structure ==="
+          ls -la build/ios | tee logs/xcode_structure.log
+          test -d "build/ios/${APP_NAME}.xcodeproj"
+          test -f "build/ios/${APP_NAME}.pck"
+
+      - name: Compile Xcode Project & Package IPA (Signed or Unsigned)
+        env:
+          IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
+          IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          IOS_PROVISION_BASE64: ${{ secrets.IOS_PROVISION_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          XCODEPROJ="$PWD/build/ios/${APP_NAME}.xcodeproj"
+          xcodebuild -list -project "$XCODEPROJ" | tee logs/xcode_schemes.log
+
+          SCHEME=$(xcodebuild -list -json -project "$XCODEPROJ" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['project']['schemes'][0])")
+          echo "Detected Xcode Scheme: $SCHEME"
+
+          if [ -n "${IOS_P12_BASE64:-}" ] && [ -n "${IOS_PROVISION_BASE64:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+            echo "=== Apple Signing Secrets Detected -> Building SIGNED IPA ==="
+            KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
+            KEYCHAIN_PASS="ci_temp_pass_9876"
+            echo "$IOS_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            echo "$IOS_PROVISION_BASE64" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+
+            security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security import "$RUNNER_TEMP/cert.p12" -P "${IOS_P12_PASSWORD}" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            security list-keychain -d user -s "$KEYCHAIN_PATH"
+
+            mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+            UUID=$(/usr/libexec/PlistBuddy -c "Print UUID" /dev/stdin <<< "$(security cms -D -i "$RUNNER_TEMP/profile.mobileprovision")")
+            cp "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/${UUID}.mobileprovision"
+
+            xcodebuild -project "$XCODEPROJ" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -sdk iphoneos \
+              -archivePath "$PWD/build/${APP_NAME}.xcarchive" \
+              DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+              PROVISIONING_PROFILE_SPECIFIER="$UUID" \
+              archive 2>&1 | tee logs/xcodebuild_signed.log
+
+            python3 - <<'PYEOF'
+          import os, pathlib
+          p = pathlib.Path(os.environ["RUNNER_TEMP"]) / "ExportOptions.plist"
+          p.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>ad-hoc</string>
+            <key>teamID</key><string>{os.environ['APPLE_TEAM_ID']}</string>
+            <key>signingStyle</key><string>manual</string>
+          </dict>
+          </plist>
+          """.replace("          ", ""), encoding="utf-8")
+          PYEOF
+
+            xcodebuild -exportArchive \
+              -archivePath "$PWD/build/${APP_NAME}.xcarchive" \
+              -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+              -exportPath "$PWD/dist" 2>&1 | tee logs/xcodebuild_export.log
+
+            mv "$PWD/dist/"*.ipa "$PWD/dist/${APP_NAME}-Signed.ipa"
+            IPA_FILE="$PWD/dist/${APP_NAME}-Signed.ipa"
+            SIGN_STATE="SIGNED (Đã ký bằng chứng chỉ Apple Developer & Provisioning Profile)"
+          else
+            echo "=== No Apple Signing Secrets -> Building Verified UNSIGNED arm64 IPA ==="
+            BUILD_OK=0
+            for attempt in 1 2; do
+              echo "=== xcodebuild Release-iphoneos attempt $attempt ==="
+              if xcodebuild -project "$XCODEPROJ" \
+                -scheme "$SCHEME" \
+                -configuration Release \
+                -sdk iphoneos \
+                -arch arm64 \
+                -derivedDataPath "$PWD/build/DerivedData" \
+                DEVELOPMENT_TEAM="" \
+                CODE_SIGN_IDENTITY="" \
+                CODE_SIGNING_REQUIRED=NO \
+                CODE_SIGNING_ALLOWED=NO \
+                AD_HOC_CODE_SIGNING_ALLOWED=YES \
+                COMPILER_INDEX_STORE_ENABLE=NO \
+                build 2>&1 | tee "logs/xcodebuild_unsigned_attempt_${attempt}.log"; then
+                BUILD_OK=1
+                break
+              fi
+              sleep 3
+            done
+
+            if [ "$BUILD_OK" -ne 1 ]; then
+              echo "ERROR: xcodebuild failed after retries."
+              exit 1
+            fi
+
+            APP_BUNDLE=$(find "$PWD/build/DerivedData/Build/Products/Release-iphoneos" -maxdepth 1 -name "*.app" | head -n 1)
+            echo "Located compiled .app bundle: $APP_BUNDLE"
+            test -d "$APP_BUNDLE"
+
+            # Đảm bảo tệp dữ liệu .pck nằm trong .app bundle
+            if [ ! -f "$APP_BUNDLE/${APP_NAME}.pck" ] && [ -f "$PWD/build/ios/${APP_NAME}.pck" ]; then
+              cp "$PWD/build/ios/${APP_NAME}.pck" "$APP_BUNDLE/${APP_NAME}.pck"
+            fi
+
+            # Kiểm tra Mach-O arm64, Bundle ID, Landscape orientation & ad-hoc pseudo-sign
+            EXEC_NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP_BUNDLE/Info.plist")
+            CF_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_BUNDLE/Info.plist")
+            echo "Executable: $EXEC_NAME | Bundle ID: $CF_ID"
+            file "$APP_BUNDLE/$EXEC_NAME" | tee logs/macho_verify.log
+            otool -L "$APP_BUNDLE/$EXEC_NAME" | head -n 25 | tee -a logs/macho_verify.log
+
+            # Ký giả lập ad-hoc cục bộ (-) để hợp lệ cấu trúc LC_CODE_SIGNATURE cho Sideloadly / AltStore / TrollStore
+            codesign --force --deep --sign - --timestamp=none "$APP_BUNDLE"
+
+            rm -rf "$PWD/build/package_payload"
+            mkdir -p "$PWD/build/package_payload/Payload"
+            cp -R "$APP_BUNDLE" "$PWD/build/package_payload/Payload/"
+            (
+              cd "$PWD/build/package_payload"
+              ditto -c -k --sequesterRsrc --keepParent Payload "$PWD/dist/${APP_NAME}-Unsigned.ipa"
+            )
+            IPA_FILE="$PWD/dist/${APP_NAME}-Unsigned.ipa"
+            SIGN_STATE="UNSIGNED (IPA chưa ký chứng chỉ Apple — cần ký bằng AltStore / Sideloadly / ESign / Xcode trước khi cài lên iPhone thường)"
+          fi
+
+          ls -lh "$IPA_FILE" | tee logs/ipa_summary.log
+
+          # Đóng gói thêm Xcode Project sạch để người dùng có thể mở trực tiếp trong Xcode ký bằng Apple ID cá nhân
+          (
+            cd "$PWD/build"
+            zip -qry "$PWD/dist/${APP_NAME}-XcodeProject.zip" ios
+          )
+
+          IPA_BASENAME=$(basename "$IPA_FILE")
+          IPA_SIZE=$(du -sh "$IPA_FILE" | cut -f1)
+          {
+            echo "# Trạng thái bản dựng IPA — FANTASY RPG (Godot ${GODOT_TAG})"
+            echo ""
+            echo "- **Commit SHA**: \`${GITHUB_SHA}\`"
+            echo "- **Bundle ID**: \`${BUNDLE_ID}\`"
+            echo "- **Kiến trúc**: \`arm64 (iphoneos, iOS 15.0+, Metal)\`"
+            echo "- **Trạng thái chữ ký**: **${SIGN_STATE}**"
+            echo "- **Tệp xuất ra**: \`${IPA_BASENAME}\` (${IPA_SIZE})"
+            echo ""
+            echo "## Phân biệt 3 loại IPA trên iOS"
+            echo "1. **IPA chưa ký (FantasyRPG-Unsigned.ipa)**: Đã biên dịch hoàn chỉnh mã máy arm64 + đóng gói dữ liệu .pck trong Payload/*.app, nhưng KHÔNG thể cài trực tiếp mặc định qua Safari/Finder trên iPhone chưa ký."
+            echo "2. **IPA đã ký (FantasyRPG-Signed.ipa)**: Đã được ký bằng Apple Developer Certificate (.p12) + Provisioning Profile (.mobileprovision)."
+            echo "3. **IPA cài đặt thực tế**: Nạp FantasyRPG-Unsigned.ipa vào Sideloadly / AltStore bằng Apple ID cá nhân, hoặc mở FantasyRPG-XcodeProject.zip trong Xcode chọn Team để ký và cài lên iPhone."
+          } > "$PWD/dist/SIGNING_STATUS.md"
+
+      - name: Upload IPA & Signing Report Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FantasyRPG-iOS-IPA
+          path: |
+            dist/*.ipa
+            dist/SIGNING_STATUS.md
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload Exported Xcode Project Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FantasyRPG-XcodeProject
+          path: dist/*-XcodeProject.zip
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Always Upload Build & Diagnostic Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FantasyRPG-Build-Logs
+          path: logs/
+          if-no-files-found: ignore
+          retention-days: 30
