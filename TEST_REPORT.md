@@ -18,3 +18,11 @@ Báo cáo ghi nhận kết quả kiểm thử tự động và thực nghiệm q
 | Gắn vũ khí vào xương bàn tay (`BoneAttachment3D`) | ĐẠT | Kết nối trực tiếp vào xương `handslot.r` của `Skeleton3D`. |
 | Camera góc nhìn thứ ba & né tường (`SpringArm3D`) | ĐẠT | Tách biệt vùng vuốt xoay bên phải màn hình, giới hạn góc Pitch `-46°..+22°`, `collision_mask=1` không xuyên địa hình. |
 | Joystick 8 hướng & Cụm nút cảm ứng đa điểm | ĐẠT | Tách riêng `touch_index` cho từng ngón tay (Joystick trái + Vuốt camera phải + Nút Đánh/Né/Nhảy/Skill 1-2-3). |
+
+## Giai đoạn 3 — Combat System, 3-Hit Combo, Skills & Object Pool
+| Hạng mục | Kết quả | Chi tiết kiểm chứng |
+| :--- | :---: | :--- |
+| Chuỗi Combo 3 đòn & vùng va chạm `Hitbox3D` | ĐẠT | Chống trùng đòn mỗi nhịp vung kiếm, đệm lệnh combo tiếp theo, kích hoạt Hit-Stop mượt. |
+| Công thức Sát thương, Phòng thủ & Chí mạng | ĐẠT | Xác nhận toán học giảm trừ phòng thủ `100/(100+DEF)` và nhân sát thương Chí mạng. |
+| 3 Kỹ năng riêng biệt & chống spam hồi chiêu | ĐẠT | Skill 1 AoE 360°, Skill 2 Đạn xuyên tầm xa, Skill 3 Cột sét gây Choáng 0.9s, khóa chặt khi hồi chiêu/thiếu năng lượng. |
+| Tái sử dụng hiệu ứng qua `ObjectPool` | ĐẠT | Tái sử dụng hạt tia lửa, số sát thương nổi và đạn kỹ năng không tạo rác bộ nhớ. |
