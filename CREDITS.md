@@ -19,3 +19,14 @@ Tài liệu này ghi nhận đầy đủ nguồn gốc, tác giả, giấy phép
 | **FANTASY RPG App Icons (1024x1024 Light/Dark/Tinted), Launch Screens (@2x/@3x) & HUD Skill Badges** | Tạo nội bộ bằng `tools/generate_branding.py` | Dự án FANTASY RPG | CC0 1.0 Universal | `res://assets/icons/` | Không yêu cầu ghi công bổ sung. |
 
 *(Danh mục tài nguyên 3D Characters, Monsters, Environments, 2K PBR Textures, HDRI và Music/SFX sẽ được tự động cập nhật chi tiết theo từng Giai đoạn 2 → 8 ngay khi tải và tích hợp thực tế).*
+
+---
+
+## 3. Nhân vật Chính & Vũ khí 3D (Giai đoạn 2)
+
+| Tên | Nguồn tải | Tác giả | License | Link nguồn | Điều kiện ghi công |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **KayKit Knight (`Knight.glb` + `knight_texture.png` — 76 Animations)** | KayKit Character Pack: Adventures 1.0 | Kay Lousberg (`kaylousberg.com`) | CC0 1.0 Universal | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | Public Domain (CC0) — miễn phí thương mại & phi thương mại. |
+| **Quaternius Iron Sword (`Sword_Iron.glb`)** | Ultimate RPG Items Pack | Tomás Laulhé (`quaternius.com`) | CC0 1.0 Universal | https://quaternius.com/packs/ultimaterpgitems.html | Public Domain (CC0). |
+| **Quaternius Golden Greatsword (`Sword_Golden.glb`)** | Ultimate RPG Items Pack | Tomás Laulhé (`quaternius.com`) | CC0 1.0 Universal | https://quaternius.com/packs/ultimaterpgitems.html | Public Domain (CC0). |
+| **Quaternius Celtic Golden Shield (`Shield_Knight.glb`)** | Medieval Weapons Pack | Tomás Laulhé (`quaternius.com`) | CC0 1.0 Universal | https://quaternius.com | Public Domain (CC0). |

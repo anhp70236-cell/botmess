@@ -1,0 +1,52 @@
+[
+  {
+    "dest": "assets/characters/Knight.glb",
+    "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb",
+    "name": "KayKit Knight 3D Rigged Character (76 Animations)",
+    "author": "Kay Lousberg (KayKit)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "sha256": "60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168",
+    "size_bytes": 3659532
+  },
+  {
+    "dest": "assets/characters/knight_texture.png",
+    "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Characters/gltf/knight_texture.png",
+    "name": "KayKit Knight Albedo Texture",
+    "author": "Kay Lousberg (KayKit)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "sha256": "5d250ccc5da020e6126bfa3839f83bd9a465a951ed223e4d13c08b1925e154d4",
+    "size_bytes": 14172
+  },
+  {
+    "dest": "assets/weapons/Sword_Iron.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/rpg_items_pack/Sword.glb",
+    "name": "Quaternius RPG Iron Sword (.glb)",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com/packs/ultimaterpgitems.html",
+    "sha256": "ebf6a37a1570d3c01822f3e65ae3dca76a76fcc1943ed33bdcd90dc75329218a",
+    "size_bytes": 47240
+  },
+  {
+    "dest": "assets/weapons/Sword_Golden.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/rpg_items_pack/Sword_Golden.glb",
+    "name": "Quaternius RPG Golden Greatsword (.glb)",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com/packs/ultimaterpgitems.html",
+    "sha256": "249f9508bff98e2453a21e273e888bd81051e5a62597ed7f79bbefae468392ce",
+    "size_bytes": 47252
+  },
+  {
+    "dest": "assets/weapons/Shield_Knight.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/medieval_weapons_pack/Shield_Celtic_Golden.glb",
+    "name": "Quaternius Medieval Celtic Golden Shield (.glb)",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "189ae922fd481230b35042676a6b4a081fc078fc2ddebcf0b0094374b87af236",
+    "size_bytes": 47584
+  }
+]

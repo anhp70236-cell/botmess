@@ -1,0 +1,291 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/hud_controller.gd" id="1_hud"]
+[ext_resource type="Script" path="res://scripts/ui/virtual_joystick.gd" id="2_joy"]
+[ext_resource type="Script" path="res://scripts/ui/touch_action_pad.gd" id="3_pad"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_fill"]
+bg_color = Color(0.84, 0.19, 0.22, 0.95)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_en_fill"]
+bg_color = Color(0.16, 0.56, 0.92, 0.95)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_boss_fill"]
+bg_color = Color(0.76, 0.12, 0.34, 0.96)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_banner"]
+bg_color = Color(0.06, 0.09, 0.17, 0.88)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.96, 0.78, 0.32, 0.95)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+
+[node name="HUD" type="CanvasLayer"]
+layer = 5
+script = ExtResource("1_hud")
+
+[node name="SafeMargin" type="MarginContainer" parent="."]
+unique_name_in_owner = true
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 36
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 36
+theme_override_constants/margin_bottom = 20
+
+[node name="HUDRoot" type="Control" parent="SafeMargin"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="TopLeftStats" type="VBoxContainer" parent="SafeMargin/HUDRoot"]
+layout_mode = 1
+offset_right = 370.0
+offset_bottom = 132.0
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="HeaderRow" type="HBoxContainer" parent="SafeMargin/HUDRoot/TopLeftStats"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="LevelLabel" type="Label" parent="SafeMargin/HUDRoot/TopLeftStats/HeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.38, 1)
+theme_override_font_sizes/font_size = 20
+text = "CẤP 1"
+
+[node name="GoldLabel" type="Label" parent="SafeMargin/HUDRoot/TopLeftStats/HeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.56, 1)
+theme_override_font_sizes/font_size = 18
+text = "🪙 VÀNG: 0"
+
+[node name="HPBar" type="ProgressBar" parent="SafeMargin/HUDRoot/TopLeftStats"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(340, 24)
+layout_mode = 2
+theme_override_styles/fill = SubResource("StyleBoxFlat_hp_fill")
+max_value = 220.0
+value = 220.0
+show_percentage = false
+
+[node name="HPLabel" type="Label" parent="SafeMargin/HUDRoot/TopLeftStats/HPBar"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 14
+text = "SINH LỰC: 220 / 220"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="EnergyBar" type="ProgressBar" parent="SafeMargin/HUDRoot/TopLeftStats"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(310, 20)
+layout_mode = 2
+theme_override_styles/fill = SubResource("StyleBoxFlat_en_fill")
+value = 100.0
+show_percentage = false
+
+[node name="EnergyLabel" type="Label" parent="SafeMargin/HUDRoot/TopLeftStats/EnergyBar"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 13
+text = "NĂNG LƯỢNG: 100 / 100"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="EXPBar" type="ProgressBar" parent="SafeMargin/HUDRoot/TopLeftStats"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(310, 8)
+layout_mode = 2
+value = 0.0
+show_percentage = false
+
+[node name="QuestLabel" type="Label" parent="SafeMargin/HUDRoot/TopLeftStats"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.93, 1, 0.95)
+theme_override_font_sizes/font_size = 15
+text = "⚔ Nhiệm vụ: Thanh tẩy quái vật Rừng Thiêng (0/5)"
+
+[node name="BossBox" type="VBoxContainer" parent="SafeMargin/HUDRoot"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -270.0
+offset_top = 4.0
+offset_right = 270.0
+offset_bottom = 78.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="BossNameLabel" type="Label" parent="SafeMargin/HUDRoot/BossBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.82, 0.42, 1)
+theme_override_font_sizes/font_size = 21
+text = "☠ CHÚA TỂ RỪNG THIÊNG"
+horizontal_alignment = 1
+
+[node name="BossPhaseLabel" type="Label" parent="SafeMargin/HUDRoot/BossBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.58, 0.65, 1)
+theme_override_font_sizes/font_size = 14
+text = "Giai đoạn 1"
+horizontal_alignment = 1
+
+[node name="BossHPBar" type="ProgressBar" parent="SafeMargin/HUDRoot/BossBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(540, 22)
+layout_mode = 2
+theme_override_styles/fill = SubResource("StyleBoxFlat_boss_fill")
+max_value = 1000.0
+value = 1000.0
+show_percentage = false
+
+[node name="TopRightBar" type="HBoxContainer" parent="SafeMargin/HUDRoot"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -460.0
+offset_bottom = 48.0
+grow_horizontal = 0
+alignment = 2
+theme_override_constants/separation = 10
+
+[node name="FPSLabel" type="Label" parent="SafeMargin/HUDRoot/TopRightBar"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.45, 1, 0.62, 1)
+theme_override_font_sizes/font_size = 16
+text = "FPS: 60"
+
+[node name="MapNameLabel" type="Label" parent="SafeMargin/HUDRoot/TopRightBar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.95, 1, 0.92)
+theme_override_font_sizes/font_size = 16
+text = "📍 Rừng Thiêng Huyền Ảo"
+
+[node name="BtnBag" type="Button" parent="SafeMargin/HUDRoot/TopRightBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(108, 44)
+layout_mode = 2
+text = "🎒 TÚI ĐỒ"
+
+[node name="BtnPause" type="Button" parent="SafeMargin/HUDRoot/TopRightBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(114, 44)
+layout_mode = 2
+text = "⏸ TẠM DỪNG"
+
+[node name="ToastLabel" type="Label" parent="SafeMargin/HUDRoot"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -260.0
+offset_top = -96.0
+offset_right = 260.0
+offset_bottom = -58.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(1, 0.93, 0.52, 1)
+theme_override_font_sizes/font_size = 19
+text = "✦ Nhặt được vật phẩm!"
+horizontal_alignment = 1
+
+[node name="LevelUpBanner" type="PanelContainer" parent="SafeMargin/HUDRoot"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -280.0
+offset_top = 92.0
+offset_right = 280.0
+offset_bottom = 148.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_banner")
+
+[node name="LevelUpText" type="Label" parent="SafeMargin/HUDRoot/LevelUpBanner"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.36, 1)
+theme_override_font_sizes/font_size = 20
+text = "THĂNG CẤP!"
+horizontal_alignment = 1
+
+[node name="VirtualJoystick" type="Control" parent="SafeMargin/HUDRoot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_top = -300.0
+offset_right = 330.0
+grow_vertical = 0
+script = ExtResource("2_joy")
+
+[node name="TouchActionPad" type="Control" parent="SafeMargin/HUDRoot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -360.0
+offset_top = -410.0
+grow_horizontal = 0
+grow_vertical = 0
+script = ExtResource("3_pad")

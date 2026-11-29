@@ -10,3 +10,11 @@ Báo cáo ghi nhận kết quả kiểm thử tự động và thực nghiệm q
 | Cấu hình App Icon 1024x1024 RGB | ĐẠT | Kiểm tra tự động `Image.ALPHA_NONE`, đúng kích thước `1024x1024`. |
 | Cấu hình Audio Bus (`Music`, `SFX`, `UI`, `CaveSFX`) | ĐẠT | Xác nhận 5 bus hoạt động trong `AudioServer`. |
 | Kiểm thử `MainMenu` & `GameManager` | ĐẠT | Chạy thành công `tests/test_stage1_foundation.gd` trên Godot 4.7.2 headless. |
+
+## Giai đoạn 2 — Player, Animations, Camera & Touch Controls
+| Hạng mục | Kết quả | Chi tiết kiểm chứng |
+| :--- | :---: | :--- |
+| Tích hợp mô hình Hiệp Sĩ 3D (`Knight.glb`) | ĐẠT | Đầy đủ 16 trạng thái animation (Idle, Walk, Run, Sprint, Jump, Fall, Land, Combo 1-2-3, Dodge, Hit, Skill 1-2-3, Death) từ bộ 76 animation gốc. |
+| Gắn vũ khí vào xương bàn tay (`BoneAttachment3D`) | ĐẠT | Kết nối trực tiếp vào xương `handslot.r` của `Skeleton3D`. |
+| Camera góc nhìn thứ ba & né tường (`SpringArm3D`) | ĐẠT | Tách biệt vùng vuốt xoay bên phải màn hình, giới hạn góc Pitch `-46°..+22°`, `collision_mask=1` không xuyên địa hình. |
+| Joystick 8 hướng & Cụm nút cảm ứng đa điểm | ĐẠT | Tách riêng `touch_index` cho từng ngón tay (Joystick trái + Vuốt camera phải + Nút Đánh/Né/Nhảy/Skill 1-2-3). |
