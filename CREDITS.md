@@ -43,3 +43,17 @@ Tài liệu này ghi nhận đầy đủ nguồn gốc, tác giả, giấy phép
 | **Quaternius Forest Spider (`Spider.glb` — 5 Animations)** | Easy Enemies Pack | Tomás Laulhé (`quaternius.com`) | CC0 1.0 Universal | https://quaternius.com | Public Domain (CC0). |
 | **KayKit Barbarian Boss (`Barbarian_Boss.glb` — 76 Animations)** | KayKit Character Pack: Adventures 1.0 | Kay Lousberg (`kaylousberg.com`) | CC0 1.0 Universal | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 | Public Domain (CC0). |
 | **Quaternius Double Battle Axe (`Axe_Double.glb`)** | Medieval Weapons Pack | Tomás Laulhé (`quaternius.com`) | CC0 1.0 Universal | https://quaternius.com | Public Domain (CC0). |
+
+---
+
+## 5. Thế giới 3D, Vật liệu PBR 2K & HDRI (Giai đoạn 5)
+
+| Tên | Nguồn tải | Tác giả | License | Link nguồn | Điều kiện ghi công |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Quaternius Nature Pack (`PineTree_1/3`, `CommonTree_1/3`, `BirchTree_1`, `Bush`, `Grass`, `Flowers`, `Rock1/2`)** | Quaternius Nature Pack | Tomás Laulhé (`quaternius.com`) | CC0 1.0 Universal | https://quaternius.com | Public Domain (CC0). |
+| **Quaternius Dungeon & Cavern Pack (`Arch`, `Column`, `Column_Broken`, `Torch`, `Candelabrum_tall`, `Chest_gold`, `Pedestal`, `Skull`, `Banner`, `Rock3/4`, `WallRocks`)** | Quaternius Modular Dungeon Pack | Tomás Laulhé (`quaternius.com`) | CC0 1.0 Universal | https://quaternius.com | Public Domain (CC0). |
+| **Poly Haven `forest_leaves_02` 2K PBR (Albedo, NormalGL, ARM)** | Poly Haven | Rob Tuytel & Poly Haven Contributors | CC0 1.0 Universal | https://polyhaven.com/a/forest_leaves_02 | Public Domain (CC0). |
+| **Poly Haven `mossy_rock` 2K PBR (Albedo, NormalGL, ARM)** | Poly Haven | Rico Cilliers & Poly Haven Contributors | CC0 1.0 Universal | https://polyhaven.com/a/mossy_rock | Public Domain (CC0). |
+| **Poly Haven `aerial_rocks_02` 2K PBR (Albedo, NormalGL, ARM)** | Poly Haven | Rob Tuytel & Poly Haven Contributors | CC0 1.0 Universal | https://polyhaven.com/a/aerial_rocks_02 | Public Domain (CC0). |
+| **Poly Haven `medieval_blocks_05` 2K PBR (Albedo, NormalGL, ARM)** | Poly Haven | Amal Kumar & Poly Haven Contributors | CC0 1.0 Universal | https://polyhaven.com/a/medieval_blocks_05 | Public Domain (CC0). |
+| **Poly Haven `forest_slope` 2K HDRI & `kloppenheim_02` 2K HDRI** | Poly Haven | Greg Zaal (`polyhaven.com`) | CC0 1.0 Universal | https://polyhaven.com/hdris | Public Domain (CC0). |

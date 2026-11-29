@@ -329,23 +329,26 @@ jobs:
             codesign --force --sign - --timestamp=none "$APP_BUNDLE/$EXEC_NAME" 2>&1 | tee -a logs/macho_verify.log || true
             codesign --force --sign - --timestamp=none "$APP_BUNDLE" 2>&1 | tee -a logs/macho_verify.log || true
 
-            rm -rf "$PWD/build/package_payload"
-            mkdir -p "$PWD/build/package_payload/Payload"
-            cp -R "$APP_BUNDLE" "$PWD/build/package_payload/Payload/"
+            ROOT_DIR="$PWD"
+            mkdir -p "$ROOT_DIR/dist"
+            rm -rf "$ROOT_DIR/build/package_payload"
+            mkdir -p "$ROOT_DIR/build/package_payload/Payload"
+            cp -R "$APP_BUNDLE" "$ROOT_DIR/build/package_payload/Payload/"
             (
-              cd "$PWD/build/package_payload"
-              ditto -c -k --sequesterRsrc --keepParent Payload "$PWD/dist/${APP_NAME}-Unsigned.ipa"
+              cd "$ROOT_DIR/build/package_payload"
+              ditto -c -k --sequesterRsrc --keepParent Payload "$ROOT_DIR/dist/${APP_NAME}-Unsigned.ipa"
             )
-            IPA_FILE="$PWD/dist/${APP_NAME}-Unsigned.ipa"
+            IPA_FILE="$ROOT_DIR/dist/${APP_NAME}-Unsigned.ipa"
             SIGN_STATE="UNSIGNED (IPA chưa ký chứng chỉ Apple — cần ký bằng AltStore / Sideloadly / ESign / Xcode trước khi cài lên iPhone thường)"
           fi
 
+          ROOT_DIR="${ROOT_DIR:-$PWD}"
           ls -lh "$IPA_FILE" | tee logs/ipa_summary.log
 
           # Đóng gói thêm Xcode Project sạch để người dùng có thể mở trực tiếp trong Xcode ký bằng Apple ID cá nhân
           (
-            cd "$PWD/build"
-            zip -qry "$PWD/dist/${APP_NAME}-XcodeProject.zip" ios
+            cd "$ROOT_DIR/build"
+            zip -qry "$ROOT_DIR/dist/${APP_NAME}-XcodeProject.zip" ios
           )
 
           IPA_BASENAME=$(basename "$IPA_FILE")

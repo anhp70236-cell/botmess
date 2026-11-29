@@ -108,5 +108,375 @@
     "source_page": "https://quaternius.com",
     "sha256": "932421cd009c116bd97c9b97f6fde87631a879975f8370d43b25054d4e771458",
     "size_bytes": 101596
+  },
+  {
+    "dest": "assets/environments/forest/PineTree_1.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack/PineTree_1.glb",
+    "name": "Quaternius Pine Tree 1",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "82c2e4f9737c7b97358974b684b64b791efd4f342653c37aeee725158b7aad44",
+    "size_bytes": 106060
+  },
+  {
+    "dest": "assets/environments/forest/PineTree_3.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack/PineTree_3.glb",
+    "name": "Quaternius Pine Tree 3",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "996806cadf03c7ae8ea08602e140e00c5588a46d25ae2e082c8ccf67768a07cf",
+    "size_bytes": 131548
+  },
+  {
+    "dest": "assets/environments/forest/CommonTree_1.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack/CommonTree_1.glb",
+    "name": "Quaternius Oak Tree 1",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "61c05d351070fb5fb9f7c1b46b53f59cfd9625ddd16ba8de1ef3855f35557f72",
+    "size_bytes": 158708
+  },
+  {
+    "dest": "assets/environments/forest/CommonTree_3.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack/CommonTree_3.glb",
+    "name": "Quaternius Oak Tree 3",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "01ce29544f56c7f1d0828fe8268b45ff3d75a4612b067ac3707c9bfb11a02f7f",
+    "size_bytes": 89340
+  },
+  {
+    "dest": "assets/environments/forest/BirchTree_1.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack/BirchTree_1.glb",
+    "name": "Quaternius Birch Tree 1",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "d96160192eca609b88890040e9e98e0d196a06e30189747f391ed639fff641c8",
+    "size_bytes": 98204
+  },
+  {
+    "dest": "assets/environments/forest/Bush_1.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack/Bush_1.glb",
+    "name": "Quaternius Forest Bush 1",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "a10307dcb7030d364093fae966f01a3776e3482bf7bb0ab0231b16a3e1b65e27",
+    "size_bytes": 21348
+  },
+  {
+    "dest": "assets/environments/forest/BushBerries_1.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack/BushBerries_1.glb",
+    "name": "Quaternius Berry Bush",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "bb61908a02052bc344c075a148c7cec89fa906ef3d446abf92c2cad0de73b906",
+    "size_bytes": 50896
+  },
+  {
+    "dest": "assets/environments/forest/Grass.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack/Grass.glb",
+    "name": "Quaternius Forest Grass Clump",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "7312e2c5592476f14bbd29282f2b13d9893a63d052f0fd2b245bfc1fa66a5937",
+    "size_bytes": 12632
+  },
+  {
+    "dest": "assets/environments/forest/Flowers.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack/Flowers.glb",
+    "name": "Quaternius Wild Flowers",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "908fe034ca440664a3c7af11b96d7638e453b05b62544160deceb055f397b996",
+    "size_bytes": 26560
+  },
+  {
+    "dest": "assets/environments/forest/Rock1.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/simple_nature_pack/Rock1.glb",
+    "name": "Quaternius Forest Boulder 1",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "524d464085f88626cbbd89d25a83737d9396a4e2892eb6fd848d69abbdc18425",
+    "size_bytes": 4328
+  },
+  {
+    "dest": "assets/environments/forest/Rock2.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/simple_nature_pack/Rock2.glb",
+    "name": "Quaternius Forest Boulder 2",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "18916a0c58b32a1902f2152fcd16f2fae1444e287201c1f7b43e6be4ae4b4258",
+    "size_bytes": 4336
+  },
+  {
+    "dest": "assets/environments/cave/Arch.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/modular_dungeon_1/Arch.glb",
+    "name": "Quaternius Stone Portal Arch",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "857ee40c846fb94b3f8daf7c53d205c8c70d3308beb8f74dc917927bc890492a",
+    "size_bytes": 240092
+  },
+  {
+    "dest": "assets/environments/cave/Column.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/modular_dungeon_1/Column.glb",
+    "name": "Quaternius Ancient Stone Column",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "c5c0692f7622f152efa2d565ddb8a85d7002e0ee7948c1fca5410a287f0e4fe0",
+    "size_bytes": 24732
+  },
+  {
+    "dest": "assets/environments/cave/Pedestal.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/modular_dungeon_1/Pedestal.glb",
+    "name": "Quaternius Altar Pedestal",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "0c799362ddaf885a7e4d412d83cfb2efdc3f214e3b6c76bd8385606d4585b889",
+    "size_bytes": 97728
+  },
+  {
+    "dest": "assets/environments/cave/Skull.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/modular_dungeon_1/Skull.glb",
+    "name": "Quaternius Cavern Skull Prop",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "16ce719ed8770c9cf0a9d0680be5e727d398358f519c6d6792349b0c82f5aeb7",
+    "size_bytes": 76860
+  },
+  {
+    "dest": "assets/environments/cave/Banner.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/modular_dungeon_1/Banner.glb",
+    "name": "Quaternius Torn Dungeon Banner",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "7e29fd7a4142ad3f174e7fd3ef91f7903ae6434e36e8a6d8865ddb9eb212f570",
+    "size_bytes": 34888
+  },
+  {
+    "dest": "assets/environments/cave/Column_Broken.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/modular_dungeon_pack/Column_Broken.glb",
+    "name": "Quaternius Broken Cavern Pillar",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "52452260770aee865e0aee7a4fbbfad7c19ce0fd62d949e8c8bb2fd76e0af119",
+    "size_bytes": 9064
+  },
+  {
+    "dest": "assets/environments/cave/Torch.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/modular_dungeon_pack/Torch.glb",
+    "name": "Quaternius Standing Torch",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "af9c7da16fd38f5744f90018507f94cf3007720fb648c63507be45d7c22a4acc",
+    "size_bytes": 32952
+  },
+  {
+    "dest": "assets/environments/cave/Candelabrum_tall.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/modular_dungeon_pack/Candelabrum_tall.glb",
+    "name": "Quaternius Iron Candelabrum",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "ffaf7b133eff7f246bedab5dadecf7e6d3d3a05a01c34f07ef8c76625eb4332d",
+    "size_bytes": 57008
+  },
+  {
+    "dest": "assets/environments/cave/Chest_gold.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/modular_dungeon_pack/Chest_gold.glb",
+    "name": "Quaternius Boss Treasure Chest",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "f857d0391c663a15cd4995ab75f198854e5a3801a5cd650e62a41f9ac1b7af63",
+    "size_bytes": 29924
+  },
+  {
+    "dest": "assets/environments/cave/Rock3.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/modular_dungeon_pack/Rock3.glb",
+    "name": "Quaternius Cavern Spire Rock 3",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "5387a3f30a72eb90732aba88541bd719a57232fd52ae1a5a5f86d535d9a62eb5",
+    "size_bytes": 3676
+  },
+  {
+    "dest": "assets/environments/cave/Rock4.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/modular_dungeon_pack/Rock4.glb",
+    "name": "Quaternius Cavern Boulder Rock 4",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "19f9c5c9aa48cb740b6f3eeae1aa623b470f600de0a201a0a78239fd3a036520",
+    "size_bytes": 3244
+  },
+  {
+    "dest": "assets/environments/cave/WallRocks.glb",
+    "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/modular_dungeon_pack/WallRocks.glb",
+    "name": "Quaternius Cavern Rock Wall",
+    "author": "Tomás Laulhé (Quaternius)",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://quaternius.com",
+    "sha256": "c85a641cdb959976c26b52b9a02bdb7b7fea68e914e350c453c379bc306f755b",
+    "size_bytes": 25896
+  },
+  {
+    "dest": "assets/textures/forest_ground_albedo_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/forest_leaves_02/forest_leaves_02_diffuse_2k.png",
+    "name": "Poly Haven forest_leaves_02 2K (ALBEDO)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/forest_leaves_02",
+    "sha256": "5f572a23d6e4a7c7ea132272945f7dabb301101641083f9f490e89b1f65be4e7",
+    "size_bytes": 9748582
+  },
+  {
+    "dest": "assets/textures/forest_ground_normal_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/forest_leaves_02/forest_leaves_02_nor_gl_2k.png",
+    "name": "Poly Haven forest_leaves_02 2K (NORMAL)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/forest_leaves_02",
+    "sha256": "b352e89611239796aa307afd3d34a83aca77b8e2a98244e3458ec3fa5b635af2",
+    "size_bytes": 10708761
+  },
+  {
+    "dest": "assets/textures/forest_ground_orm_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/forest_leaves_02/forest_leaves_02_arm_2k.png",
+    "name": "Poly Haven forest_leaves_02 2K (ORM)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/forest_leaves_02",
+    "sha256": "d8106fc2d56ceb1bbffdfa00772364aed678b51c1621cae7d554f6230151635f",
+    "size_bytes": 6912984
+  },
+  {
+    "dest": "assets/textures/mossy_rock_albedo_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/mossy_rock/mossy_rock_diff_2k.png",
+    "name": "Poly Haven mossy_rock 2K (ALBEDO)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/mossy_rock",
+    "sha256": "7a5cf7886fb46f71ff76d822939b0eb4169f7d29ef504918fe7526f948511302",
+    "size_bytes": 9204163
+  },
+  {
+    "dest": "assets/textures/mossy_rock_normal_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/mossy_rock/mossy_rock_nor_gl_2k.png",
+    "name": "Poly Haven mossy_rock 2K (NORMAL)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/mossy_rock",
+    "sha256": "b72a20fb7101bd962150c1061cd1d798c2b2d77815092543593eb23d3f0f1735",
+    "size_bytes": 8716359
+  },
+  {
+    "dest": "assets/textures/mossy_rock_orm_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/mossy_rock/mossy_rock_arm_2k.png",
+    "name": "Poly Haven mossy_rock 2K (ORM)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/mossy_rock",
+    "sha256": "c4a644ab39a49fb293e7b7bf291bc6f163d0510e877681fa94b1a18d57ebf4b0",
+    "size_bytes": 6584312
+  },
+  {
+    "dest": "assets/textures/cave_rock_albedo_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/aerial_rocks_02/aerial_rocks_02_diff_2k.png",
+    "name": "Poly Haven aerial_rocks_02 2K (ALBEDO)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/aerial_rocks_02",
+    "sha256": "6d0319b0ebc97dae5e7ebeb02fe9252bdc78654b46b276907222a12935c07b18",
+    "size_bytes": 8482497
+  },
+  {
+    "dest": "assets/textures/cave_rock_normal_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/aerial_rocks_02/aerial_rocks_02_nor_gl_2k.png",
+    "name": "Poly Haven aerial_rocks_02 2K (NORMAL)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/aerial_rocks_02",
+    "sha256": "53d4c2cac90801132a99054bd7d6132b230ddf9b12cc20c515caa7da0da6f01a",
+    "size_bytes": 8796036
+  },
+  {
+    "dest": "assets/textures/cave_rock_orm_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/aerial_rocks_02/aerial_rocks_02_arm_2k.png",
+    "name": "Poly Haven aerial_rocks_02 2K (ORM)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/aerial_rocks_02",
+    "sha256": "ce279f6d6e30dc7eeb502c1ef3fb5ddb1cd1f9994cd383b1556fb0dafdf32531",
+    "size_bytes": 5727642
+  },
+  {
+    "dest": "assets/textures/ancient_ruins_albedo_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/medieval_blocks_05/medieval_blocks_05_diff_2k.png",
+    "name": "Poly Haven medieval_blocks_05 2K (ALBEDO)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/medieval_blocks_05",
+    "sha256": "a20187c2167708c3ec780db03e54c1e951a880f843198599fe69adb8f15e014e",
+    "size_bytes": 7692153
+  },
+  {
+    "dest": "assets/textures/ancient_ruins_normal_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/medieval_blocks_05/medieval_blocks_05_nor_gl_2k.png",
+    "name": "Poly Haven medieval_blocks_05 2K (NORMAL)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/medieval_blocks_05",
+    "sha256": "aa305968b44064d9fcbb2b0b95fdb9b10c63b278238c4a8e5fc8a9ddb86b7298",
+    "size_bytes": 8126790
+  },
+  {
+    "dest": "assets/textures/ancient_ruins_orm_2k.png",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/medieval_blocks_05/medieval_blocks_05_arm_2k.png",
+    "name": "Poly Haven medieval_blocks_05 2K (ORM)",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/medieval_blocks_05",
+    "sha256": "2d8f25f1667f45f2c9f3279fbbb79107918502e50a0434453c26631b978d9805",
+    "size_bytes": 5349652
+  },
+  {
+    "dest": "assets/textures/forest_sky_2k.hdr",
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/forest_slope_2k.hdr",
+    "name": "Poly Haven HDRI forest_slope (2K)",
+    "author": "Andreas Mischok",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/forest_slope",
+    "sha256": "aa76871c301a2ea5977043e48036b53bb3f26eff0d96fa833789a7738569c279",
+    "size_bytes": 7562873
+  },
+  {
+    "dest": "assets/textures/cave_night_2k.hdr",
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloppenheim_02_2k.hdr",
+    "name": "Poly Haven HDRI kloppenheim_02 (2K)",
+    "author": "Greg Zaal",
+    "license": "CC0 1.0 Universal",
+    "source_page": "https://polyhaven.com/a/kloppenheim_02",
+    "sha256": "c119c42e55d1df602e820f1a0234ccab7714cdf56afc3ca9d44543ad58492767",
+    "size_bytes": 6936669
   }
 ]

@@ -33,3 +33,10 @@ Báo cáo ghi nhận kết quả kiểm thử tự động và thực nghiệm q
 | 3 Loại quái ngoại hình, chỉ số & hành vi riêng | ĐẠT | Chiến Binh Xương (cận chiến), Nhện Độc Rừng Sâu (đánh nhanh rút lui), Pháp Sư Hắc Ám (bắn phép tầm xa & giữ khoảng cách). |
 | AI 9 trạng thái & né vật cản | ĐẠT | IDLE → PATROL → DETECT → CHASE → ATTACK → RETREAT → TAKE_DAMAGE → STUN → DEATH + cảm biến tia chống kẹt địa hình. |
 | 2 Boss riêng có 3 giai đoạn chiến đấu | ĐẠT | Chúa Tể Rừng Thiêng & Minh Vương Hắc Động chuyển mượt Giai đoạn 1 (100%) → Giai đoạn 2 (≤65%) → Giai đoạn 3 (≤30%) kèm thanh máu HUD riêng & phần thưởng EXP/Vàng/Thánh vật. |
+
+## Giai đoạn 5 — World: Map 1 (Fantasy Forest), Map 2 (Dark Cave) & Portals
+| Hạng mục | Kết quả | Chi tiết kiểm chứng |
+| :--- | :---: | :--- |
+| Bản đồ 1 — Rừng Thiêng Huyền Ảo (Fantasy Forest) | ĐẠT | 72 cây rừng 3D, đá phủ rêu, cỏ/hoa LOD, PBR 2K `forest_leaves_02` + `medieval_blocks_05`, HDRI `forest_slope_2k.hdr`, hạt lá rơi, 3 khu vực quái + Đấu trường Chúa Tể Rừng Thiêng. |
+| Bản đồ 2 — Hang Động Hắc Ám (Dark Cave) | ĐẠT | Trần vòm ngầm khép kín, PBR 2K `aerial_rocks_02`, 12 cụm Tinh thể phát sáng Shader Fresnel, 8 đuốc lửa, hạt bụi lơ lửng, vang âm `CaveSFX`, 3 buồng quái + Minh Vương Hắc Động. |
+| Cổng chuyển bản đồ 2 chiều (`MapPortal`) | ĐẠT | Kiểm thử tự động chuyển cảnh `forest` ↔ `cave`, thu hồi `ObjectPool`, giải phóng RAM map cũ & đặt đúng `Spawn_from_forest` / `Spawn_from_cave`. |

@@ -160,5 +160,27 @@ func run_checks(runner: Node, world: Node3D, player: PlayerController, _hud: HUD
 			errs.append("Boss không thể bị tiêu diệt ở Giai đoạn 3")
 		boss.queue_free()
 
+	# 4. Kiểm thử Giai đoạn 5 — Bản đồ Rừng Thiêng (Fantasy Forest), Hang Động Hắc Ám (Dark Cave) & Cổng chuyển bản đồ
+	if GameManager.current_map_id != "forest":
+		errs.append("Bản đồ khởi đầu phải là forest")
+	if world.find_child("PortalToDarkCave", true, false) == null:
+		errs.append("Thiếu PortalToDarkCave trong bản đồ Rừng Thiêng")
+
+	# Chuyển sang Map 2 (Hang Động Hắc Ám) thực tế qua load_map
+	await world.call("load_map", "cave", "from_forest", false)
+	for i in range(5):
+		await tree.physics_frame
+	if GameManager.current_map_id != "cave":
+		errs.append("Chuyển bản đồ sang Hang Động Hắc Ám thất bại")
+	if world.find_child("PortalToFantasyForest", true, false) == null:
+		errs.append("Thiếu PortalToFantasyForest trong bản đồ Hang Động Hắc Ám")
+
+	# Chuyển ngược lại Map 1 (Rừng Thiêng)
+	await world.call("load_map", "forest", "from_cave", false)
+	for i in range(5):
+		await tree.physics_frame
+	if GameManager.current_map_id != "forest":
+		errs.append("Cổng quay về Rừng Thiêng không hoạt động")
+
 	await tree.process_frame
 	return errs
