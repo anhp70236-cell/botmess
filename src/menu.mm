@@ -495,7 +495,7 @@ bool     g_installed = false;
 namespace Menu {
 
 void Install(UIView *host) {
-    if (g_installed) return;
+    if (g_installed && g_host == host) return;
     g_installed = true;
     g_host = host;
 

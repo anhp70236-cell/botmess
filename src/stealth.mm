@@ -1,24 +1,22 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
-#import <dlfcn.h>
 
 #include "stealth.h"
 #include "config.h"
 #include "overlay.h"
-#include "mwre/log.h"
 
 static BOOL g_panic = NO;
 static UITextField *g_shield = nil;
 
-@interface MWPanicTarget : NSObject
+@interface UIGestureBridge : NSObject
 + (instancetype)shared;
 - (void)fire:(UILongPressGestureRecognizer *)g;
 @end
 
-@implementation MWPanicTarget
+@implementation UIGestureBridge
 + (instancetype)shared {
-    static MWPanicTarget *s = nil;
-    if (!s) s = [MWPanicTarget new];
+    static UIGestureBridge *s = nil;
+    if (!s) s = [UIGestureBridge new];
     return s;
 }
 - (void)fire:(UILongPressGestureRecognizer *)g {
@@ -36,19 +34,15 @@ static UITextField *g_shield = nil;
 namespace Stealth {
 
 void Init() {
-    // Zero-Patch Read-Only: tuyet doi khong sua __TEXT hay hook libc/dyld
-    // de tranh anogs/anort phat hien toan ven bo nho.
     Settings &S = Config::Get();
     S.patchActk = false;
     S.stealthHooks = false;
     S.randomTiming = true;
     S.screenShield = true;
-    mwlog("stealth:zero-patch-readonly-active");
+    S.master = false;
 }
 
-void StartAntiCheatPatcher() {
-    // Khong patch __TEXT tren UnityFramework (giu hash 100% nguyen ban)
-}
+void StartAntiCheatPatcher() {}
 
 void ApplyScreenShield(bool on) {
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -100,10 +94,10 @@ bool IsPanic() { return g_panic; }
 void InstallPanic(UIView *host) {
     if (!host) return;
     UILongPressGestureRecognizer *lp =
-        [[UILongPressGestureRecognizer alloc] initWithTarget:[MWPanicTarget shared]
+        [[UILongPressGestureRecognizer alloc] initWithTarget:[UIGestureBridge shared]
                                                      action:@selector(fire:)];
     lp.numberOfTouchesRequired = 3;
-    lp.minimumPressDuration = 1.0;
+    lp.minimumPressDuration = 0.9;
     [host addGestureRecognizer:lp];
 }
 

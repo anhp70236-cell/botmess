@@ -8,7 +8,6 @@
 #include "esp.h"
 #include "config.h"
 #include "mwre/il2cpp.h"
-#include "mwre/log.h"
 #include "mwre/safe_mem.h"
 
 namespace Esp {
@@ -16,7 +15,6 @@ namespace Esp {
 struct Rt {
     void *camK = nullptr;
     void *trK = nullptr;
-    void *goK = nullptr;
     void *compK = nullptr;
     void *objK = nullptr;
     void *plK = nullptr;
@@ -43,7 +41,6 @@ struct Rt {
     size_t fTransform = (size_t)-1;
 
     bool ok = false;
-    bool logged = false;
 };
 
 static Rt R;
@@ -67,6 +64,15 @@ static T fn(void *klass, const char *name, int argc) {
     return (T)il2c::Method(klass, name, argc);
 }
 
+static bool IsValidUnityObj(void *p) {
+    if (!p) return false;
+    void *klass = nullptr;
+    if (!sm::ReadObj(p, 0x0, &klass) || !klass || !sm::CanRead(klass, 0x20)) return false;
+    void *cachedPtr = nullptr;
+    if (!sm::ReadObj(p, 0x10, &cachedPtr) || !cachedPtr) return false;
+    return true;
+}
+
 static bool Setup() {
     if (R.ok) return true;
     if (!il2c::ApiOk()) return false;
@@ -78,14 +84,7 @@ static bool Setup() {
     R.plK = FindClass("NetPlayer", {"WildWest.NetControllers", "WildWest", ""});
     R.dmgK = FindClass("DamageableBase", {"", "WildWest.NetControllers", "WildWest", "WildWest.Damage"});
 
-    if (!R.camK || !R.trK || !R.compK || !R.objK || !R.plK) {
-        if (!R.logged) {
-            R.logged = true;
-            mwlog("esp:setup missing cam=%p tr=%p comp=%p obj=%p player=%p dmg=%p",
-                  R.camK, R.trK, R.compK, R.objK, R.plK, R.dmgK);
-        }
-        return false;
-    }
+    if (!R.camK || !R.trK || !R.compK || !R.objK || !R.plK) return false;
 
     R.camMain = fn<void *(*)()>(R.camK, "get_main", 0);
     if (!R.camMain) R.camMain = fn<void *(*)()>(R.camK, "get_current", 0);
@@ -126,17 +125,13 @@ static void Publish(std::vector<Ent> &&v, bool inMatch, int w, int h) {
     if (h > 0) g_vh = h;
 }
 
-static bool LooksLikeObj(void *p) {
-    void *klass = nullptr;
-    return sm::ReadObj(p, 0x0, &klass) && klass && sm::CanRead(klass, 0x20);
-}
-
 static void SampleNow() {
-    Settings &S = Config::Get();
-    if (!il2c::Resolve() || !Setup()) { Publish({}, false, 0, 0); return; }
+    if (!il2c::Resolve()) { Publish({}, false, 0, 0); return; }
+    il2c::AttachThread();
+    if (!Setup()) { Publish({}, false, 0, 0); return; }
 
     void *cam = R.camMain();
-    if (!cam) { Publish({}, false, 0, 0); return; }
+    if (!IsValidUnityObj(cam)) { Publish({}, false, 0, 0); return; }
 
     void *playerType = il2c::TypeObj(R.plK);
     if (!playerType) { Publish({}, false, 0, 0); return; }
@@ -145,7 +140,7 @@ static void SampleNow() {
     int n = il2c::ArrLen(arr);
     bool inMatch = n > 1;
 
-    // Khi chua vao tran hoac ESP dang tat: ngung doc bo nho sau (anti-bot scan)
+    Settings &S = Config::Get();
     if (!inMatch || !S.master) {
         Publish({}, inMatch, 0, 0);
         return;
@@ -163,19 +158,22 @@ static void SampleNow() {
 
     Vec3 camPos{0, 0, 0};
     void *camTr = R.getTr(cam);
-    if (camTr) camPos = R.getPos(camTr);
+    if (IsValidUnityObj(camTr)) camPos = R.getPos(camTr);
 
     std::vector<Ent> out;
-    out.reserve(n > 0 && n < 512 ? (size_t)n : 0);
+    out.reserve(n > 0 && n < 256 ? (size_t)n : 0);
 
     std::string selfTeam;
     bool haveSelfTeam = false;
 
     for (int i = 0; i < n; i++) {
         void *p = il2c::ArrAt(arr, i);
-        if (!p || !LooksLikeObj(p)) continue;
+        if (!IsValidUnityObj(p)) continue;
         if (R.isOwner && !R.isOwner(p)) continue;
-        if (R.getTeam) selfTeam = il2c::Str(R.getTeam(p));
+        if (R.getTeam) {
+            void *ts = R.getTeam(p);
+            if (ts) selfTeam = il2c::Str(ts);
+        }
         haveSelfTeam = !selfTeam.empty();
         break;
     }
@@ -184,7 +182,7 @@ static void SampleNow() {
 
     for (int i = 0; i < n; i++) {
         void *p = il2c::ArrAt(arr, i);
-        if (!p || !LooksLikeObj(p)) continue;
+        if (!IsValidUnityObj(p)) continue;
 
         bool isSelf = R.isOwner ? R.isOwner(p) : false;
         if (isSelf && !S.showSelf) continue;
@@ -193,13 +191,17 @@ static void SampleNow() {
         if (bot && !S.bot) continue;
 
         std::string team;
-        if (R.getTeam) team = il2c::Str(R.getTeam(p));
+        if (R.getTeam) {
+            void *ts = R.getTeam(p);
+            if (ts) team = il2c::Str(ts);
+        }
         bool sameTeam = haveSelfTeam && !team.empty() && team == selfTeam;
         if (sameTeam && !isSelf && !S.team) continue;
 
-        void *tr = R.getTr(p);
-        if (!tr && R.fTransform != (size_t)-1) sm::ReadObj(p, R.fTransform, &tr);
-        if (!tr) continue;
+        void *tr = nullptr;
+        if (R.fTransform != (size_t)-1) sm::ReadObj(p, R.fTransform, &tr);
+        if (!IsValidUnityObj(tr)) tr = R.getTr(p);
+        if (!IsValidUnityObj(tr)) continue;
 
         Vec3 wp = R.getPos(tr);
         float dist = Len3D(wp - camPos);
@@ -224,16 +226,19 @@ static void SampleNow() {
         e.team = team;
         e.sameTeam = sameTeam;
         if (R.getName) {
-            std::string nm = il2c::Str(R.getName(p));
-            if (nm.size() > 24) nm.resize(24);
-            e.name = nm;
+            void *ns = R.getName(p);
+            if (ns) {
+                std::string nm = il2c::Str(ns);
+                if (nm.size() > 24) nm.resize(24);
+                e.name = nm;
+            }
         }
         if (e.name.empty()) e.name = bot ? "BOT" : "Player";
 
         if (R.dmgK && dmgType) {
             void *dmg = R.getCompChild ? R.getCompChild(p, dmgType, true) : nullptr;
-            if (!dmg && R.getComp) dmg = R.getComp(p, dmgType);
-            if (dmg && LooksLikeObj(dmg)) {
+            if (!IsValidUnityObj(dmg) && R.getComp) dmg = R.getComp(p, dmgType);
+            if (IsValidUnityObj(dmg)) {
                 float hp = -1, mx = -1;
                 if (sm::ReadObj(dmg, R.fHp, &hp) && hp >= 0 && hp < 100000) e.hp = hp;
                 if (sm::ReadObj(dmg, R.fMaxHp, &mx) && mx > 0 && mx < 100000) e.maxHp = mx;
@@ -249,7 +254,7 @@ static void SampleNow() {
 
 }  // namespace Esp
 
-@interface MWEspDriver : NSObject
+@interface NSRunLoopScheduler : NSObject
 - (void)fire:(NSTimer *)t;
 @end
 
@@ -264,35 +269,34 @@ static void DriverTick() {
         @try {
             SampleNow();
         } @catch (NSException *e) {
-            mwlog("esp:exception %s", e.reason.UTF8String ?: "?");
+            (void)e;
         }
     }
     ScheduleNext();
 }
 
-static MWEspDriver *g_driver = nil;
+static NSRunLoopScheduler *g_driver = nil;
 
 static void ScheduleNext() {
     if (!g_running) return;
     Settings &S = Config::Get();
     bool active = S.master && InMatch();
-    double base = active ? 0.11 : 0.70;
-    double jitter = (double)arc4random_uniform(active ? 950 : 3500) / 10000.0;
+    double base = active ? 0.14 : 1.60;
+    double jitter = (double)arc4random_uniform(active ? 1200 : 14000) / 10000.0;
     NSTimeInterval iv = base + jitter;
     g_timer = [NSTimer scheduledTimerWithTimeInterval:iv
                                                target:g_driver
                                              selector:@selector(fire:)
                                              userInfo:nil
                                               repeats:NO];
-    g_timer.tolerance = iv * 0.30;
+    g_timer.tolerance = iv * 0.35;
     [NSRunLoop.mainRunLoop addTimer:g_timer forMode:NSRunLoopCommonModes];
 }
 
 void Start() {
     if (g_running) return;
     g_running = true;
-    if (!g_driver) g_driver = [MWEspDriver new];
-    il2c::Resolve();
+    if (!g_driver) g_driver = [NSRunLoopScheduler new];
     ScheduleNext();
 }
 
@@ -325,6 +329,6 @@ std::vector<Ent> Snapshot() {
 
 }  // namespace Esp
 
-@implementation MWEspDriver
-- (void)fire:(NSTimer *)t { Esp::DriverTick(); }
+@implementation NSRunLoopScheduler
+- (void)fire:(NSTimer *)t { (void)t; Esp::DriverTick(); }
 @end

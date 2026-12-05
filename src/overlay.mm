@@ -8,17 +8,16 @@
 #include "config.h"
 #include "menu.h"
 #include "stealth.h"
-#include "mwre/log.h"
 
-@interface MWRefresher : NSObject
+@interface CADisplayObserver : NSObject
 + (instancetype)shared;
 - (void)tick:(CADisplayLink *)l;
 @end
 
-@interface MWOverlayView : UIView
+@interface MTKRenderCanvas : UIView
 @end
 
-@implementation MWOverlayView
+@implementation MTKRenderCanvas
 - (instancetype)initWithFrame:(CGRect)f {
     if ((self = [super initWithFrame:f])) {
         self.backgroundColor = UIColor.clearColor;
@@ -35,6 +34,7 @@ static UIColor *C4(float r, float g, float b, float a) {
 }
 
 - (void)drawRect:(CGRect)rect {
+    (void)rect;
     if (Stealth::IsPanic()) return;
     CGContextRef ctx = UIGraphicsGetCurrentContext();
     if (!ctx) return;
@@ -66,6 +66,7 @@ static UIColor *C4(float r, float g, float b, float a) {
         CGFloat fy = e.feet.y * sy;
         CGFloat hx = e.head.x * sx;
         CGFloat hy = e.head.y * sy;
+        (void)hx;
 
         CGFloat bh = fy - hy;
         if (bh < 10) continue;
@@ -136,10 +137,10 @@ static UIColor *C4(float r, float g, float b, float a) {
 }
 @end
 
-@interface MWContainer : UIView
+@interface GADHostContainer : UIView
 @end
 
-@implementation MWContainer
+@implementation GADHostContainer
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *v = [super hitTest:point withEvent:event];
     if (v == self) return nil;
@@ -147,10 +148,10 @@ static UIColor *C4(float r, float g, float b, float a) {
 }
 @end
 
-@interface MWWindow : UIWindow
+@interface GADDisplayContainer : UIWindow
 @end
 
-@implementation MWWindow
+@implementation GADDisplayContainer
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *v = [super hitTest:point withEvent:event];
     if (v == self || v == self.rootViewController.view) return nil;
@@ -159,9 +160,10 @@ static UIColor *C4(float r, float g, float b, float a) {
 - (BOOL)canBecomeKeyWindow { return NO; }
 @end
 
-static MWWindow *g_win = nil;
-static MWContainer *g_container = nil;
-static MWOverlayView *g_draw = nil;
+static GADDisplayContainer *g_win = nil;
+static GADHostContainer *g_container = nil;
+static MTKRenderCanvas *g_draw = nil;
+static CADisplayLink *g_link = nil;
 static BOOL g_interactive = NO;
 static BOOL g_hidden = NO;
 
@@ -186,25 +188,25 @@ void Start() {
         if (!scene) return;
         frame = scene.coordinateSpace.bounds;
         if (CGRectIsEmpty(frame)) frame = UIScreen.mainScreen.bounds;
-        g_win = [[MWWindow alloc] initWithWindowScene:scene];
+        g_win = [[GADDisplayContainer alloc] initWithWindowScene:scene];
     } else {
-        g_win = [[MWWindow alloc] initWithFrame:frame];
+        g_win = [[GADDisplayContainer alloc] initWithFrame:frame];
     }
 
     g_win.frame = frame;
-    g_win.windowLevel = UIWindowLevelAlert + 2;
+    g_win.windowLevel = UIWindowLevelNormal + 1;
     g_win.backgroundColor = UIColor.clearColor;
     g_win.opaque = NO;
     g_win.hidden = NO;
     g_win.rootViewController = [UIViewController new];
     g_win.rootViewController.view.backgroundColor = UIColor.clearColor;
 
-    g_container = [[MWContainer alloc] initWithFrame:g_win.bounds];
+    g_container = [[GADHostContainer alloc] initWithFrame:g_win.bounds];
     g_container.backgroundColor = UIColor.clearColor;
     g_container.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [g_win.rootViewController.view addSubview:g_container];
 
-    g_draw = [[MWOverlayView alloc] initWithFrame:g_container.bounds];
+    g_draw = [[MTKRenderCanvas alloc] initWithFrame:g_container.bounds];
     g_draw.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [g_container addSubview:g_draw];
 
@@ -213,33 +215,43 @@ void Start() {
 
     if (Config::Get().screenShield) Stealth::ApplyScreenShield(true);
 
-    CADisplayLink *link = [CADisplayLink displayLinkWithTarget:[MWRefresher shared]
-                                                      selector:@selector(tick:)];
-    [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    if (!g_link) {
+        g_link = [CADisplayLink displayLinkWithTarget:[CADisplayObserver shared]
+                                             selector:@selector(tick:)];
+        [g_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    }
 }
 
 void Stop() {
-    g_win.hidden = YES;
-    g_win = nil;
+    Config::Get().master = false;
+    if (g_link) {
+        [g_link invalidate];
+        g_link = nil;
+    }
+    if (g_win) {
+        g_win.hidden = YES;
+        g_win = nil;
+    }
     g_container = nil;
     g_draw = nil;
 }
 
 UIView *RootView() { return g_container; }
 void SetInteractive(bool on) { g_interactive = on; }
-void SetHidden(bool h) { g_hidden = h; g_win.hidden = h; }
+void SetHidden(bool h) { g_hidden = h; if (g_win) g_win.hidden = h; }
 bool IsRunning() { return g_win != nil; }
 void Redraw() { [g_draw setNeedsDisplay]; }
 
 }  // namespace Overlay
 
-@implementation MWRefresher
+@implementation CADisplayObserver
 + (instancetype)shared {
-    static MWRefresher *s = nil;
-    if (!s) s = [MWRefresher new];
+    static CADisplayObserver *s = nil;
+    if (!s) s = [CADisplayObserver new];
     return s;
 }
 - (void)tick:(CADisplayLink *)l {
+    (void)l;
     if (g_hidden || !g_draw) return;
     if (!Config::Get().master || !Esp::InMatch()) return;
     [g_draw setNeedsDisplay];
