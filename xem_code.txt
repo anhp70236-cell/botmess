@@ -1,0 +1,874 @@
+﻿// il2cpp.h - truy cap IL2CPP runtime qua API that (khong phu thuoc offset)
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+#include "math.h"
+
+namespace il2c {
+
+struct Arr {
+    void *klass;
+    void *monitor;
+    void *bounds;
+    uint64_t maxLen;
+    void *vec[1];
+};
+
+bool Resolve();     // tim export il2cpp_* + image base
+bool ApiOk();       // du API de chay
+void *Sym(const char *name);
+void *Base();
+
+// --- class / method / field ---
+void *Class(const char *ns, const char *name);
+void *Method(void *klass, const char *name, int argc);   // con tro ham (da kiem tra)
+void *MethodRva(uint64_t rva);                            // base+rva neu nam trong __TEXT
+
+// offset field tinh tu dau object; (size_t)-1 neu khong tim thay
+size_t FieldOffset(void *klass, const char *name);
+
+// Reflection type (System.Type) da root GC - dung cho FindObjectsOfType / GetComponent
+void *TypeObj(void *klass);
+
+// --- tien ich ---
+std::string Str(void *monoString);
+void *ArrAt(void *arr, int i);
+int ArrLen(void *arr);
+void AttachThread();
+
+}  // namespace il2c
+// il2cpp.mm - resolver v1.1.0
+// Nguyen tac: chi dung API that (dlsym). Offset chi la fallback va CHI dung khi
+// dia chi do nam trong __TEXT cua image - khong bao gio "doan" bang image[0].
+#import <Foundation/Foundation.h>
+#import <dlfcn.h>
+#import <mach-o/dyld.h>
+
+#include <string>
+#include <vector>
+
+#include "mwre/il2cpp.h"
+#include "mwre/log.h"
+#include "mwre/safe_mem.h"
+
+namespace il2c {
+
+typedef void *(*fn_domain_get)();
+typedef const void **(*fn_domain_get_assemblies)(void *, size_t *);
+typedef void *(*fn_assembly_get_image)(const void *);
+typedef const char *(*fn_image_get_name)(void *);
+typedef void *(*fn_class_from_name)(void *, const char *, const char *);
+typedef void *(*fn_class_get_method_from_name)(void *, const char *, int);
+typedef void *(*fn_class_get_field_from_name)(void *, const char *);
+typedef size_t (*fn_field_get_offset)(void *);
+typedef void *(*fn_class_get_type)(void *);
+typedef void *(*fn_class_get_parent)(void *);
+typedef void *(*fn_type_get_object)(const void *);
+typedef uint32_t (*fn_gchandle_new)(void *, bool);
+typedef void *(*fn_gchandle_get_target)(uint32_t);
+typedef void *(*fn_thread_attach)(void *);
+
+static fn_domain_get pDomainGet = nullptr;
+static fn_domain_get_assemblies pGetAssemblies = nullptr;
+static fn_assembly_get_image pAssemblyImage = nullptr;
+static fn_image_get_name pImageName = nullptr;
+static fn_class_from_name pClassFromName = nullptr;
+static fn_class_get_method_from_name pMethodFromName = nullptr;
+static fn_class_get_field_from_name pFieldFromName = nullptr;
+static fn_field_get_offset pFieldOffset = nullptr;
+static fn_class_get_type pClassGetType = nullptr;
+static fn_class_get_parent pClassGetParent = nullptr;
+static fn_type_get_object pTypeGetObject = nullptr;
+static fn_gchandle_new pGCHandleNew = nullptr;
+static fn_gchandle_get_target pGCHandleTarget = nullptr;
+static fn_thread_attach pThreadAttach = nullptr;
+
+static bool g_ok = false;
+static bool g_tried = false;
+static void *g_base = nullptr;
+
+// MethodInfo header: methodPointer la con tro dau tien
+struct MethodInfoHead { void *ptr; };
+
+static void *sym(const char *n) { return dlsym(RTLD_DEFAULT, n); }
+
+bool Resolve() {
+    if (g_ok) return true;
+    g_tried = true;
+
+    sm::Init();
+    g_base = sm::ImageBase();
+
+    pDomainGet       = (fn_domain_get)sym("il2cpp_domain_get");
+    pGetAssemblies   = (fn_domain_get_assemblies)sym("il2cpp_domain_get_assemblies");
+    pAssemblyImage   = (fn_assembly_get_image)sym("il2cpp_assembly_get_image");
+    pImageName       = (fn_image_get_name)sym("il2cpp_image_get_name");
+    pClassFromName   = (fn_class_from_name)sym("il2cpp_class_from_name");
+    pMethodFromName  = (fn_class_get_method_from_name)sym("il2cpp_class_get_method_from_name");
+    pFieldFromName   = (fn_class_get_field_from_name)sym("il2cpp_class_get_field_from_name");
+    pFieldOffset     = (fn_field_get_offset)sym("il2cpp_field_get_offset");
+    pClassGetType    = (fn_class_get_type)sym("il2cpp_class_get_type");
+    pClassGetParent  = (fn_class_get_parent)sym("il2cpp_class_get_parent");
+    pTypeGetObject   = (fn_type_get_object)sym("il2cpp_type_get_object");
+    pGCHandleNew     = (fn_gchandle_new)sym("il2cpp_gchandle_new");
+    pGCHandleTarget  = (fn_gchandle_get_target)sym("il2cpp_gchandle_get_target");
+    pThreadAttach    = (fn_thread_attach)sym("il2cpp_thread_attach");
+
+    g_ok = pDomainGet && pGetAssemblies && pAssemblyImage && pClassFromName &&
+           pMethodFromName && pClassGetType && pTypeGetObject;
+
+    mwlog("il2c:resolve ok=%d base=%p api=%d", (int)g_ok, g_base, (int)(pFieldOffset != nullptr));
+    return g_ok;
+}
+
+bool ApiOk() { return g_ok; }
+void *Sym(const char *name) { return name ? dlsym(RTLD_DEFAULT, name) : nullptr; }
+void *Base() { return g_base; }
+
+void AttachThread() {
+    if (!pThreadAttach || !pDomainGet) return;
+    void *d = pDomainGet();
+    if (d) pThreadAttach(d);
+}
+
+void *Class(const char *ns, const char *name) {
+    if (!g_ok || !name) return nullptr;
+    void *domain = pDomainGet();
+    if (!domain) return nullptr;
+    size_t n = 0;
+    const void **asms = pGetAssemblies(domain, &n);
+    if (!asms || n == 0 || n > 4096) return nullptr;
+    for (size_t i = 0; i < n; i++) {
+        void *img = pAssemblyImage(asms[i]);
+        if (!img) continue;
+        void *k = pClassFromName(img, ns, name);
+        if (k) return k;
+    }
+    return nullptr;
+}
+
+static bool executablePtr(void *p) {
+    if (!p) return false;
+    // chi nhan con tro nam trong vung co quyen thuc thi
+    return sm::IsExecutable(p);
+}
+
+void *Method(void *klass, const char *name, int argc) {
+    if (!g_ok || !klass || !name) return nullptr;
+
+    // tim tren chinh class roi len cac lop cha (class_get_method_from_name khong tu len)
+    void *k = klass;
+    for (int depth = 0; k && depth < 12; depth++) {
+        void *mi = pMethodFromName(k, name, argc);
+        if (mi) {
+            MethodInfoHead h{};
+            if (!sm::ReadAt(mi, &h)) return nullptr;
+            if (executablePtr(h.ptr)) return h.ptr;
+            return nullptr;
+        }
+        if (!pClassGetParent) break;
+        k = pClassGetParent(k);
+    }
+    return nullptr;
+}
+
+void *MethodRva(uint64_t rva) {
+    if (!g_base || rva == 0) return nullptr;
+    if (!sm::ImageHas((uintptr_t)rva, 4, true)) return nullptr;   // chi trong __TEXT
+    return (void *)((uintptr_t)g_base + rva);
+}
+
+size_t FieldOffset(void *klass, const char *name) {
+    if (!g_ok || !klass || !name) return (size_t)-1;
+    void *k = klass;
+    for (int depth = 0; k && depth < 12; depth++) {
+        void *f = pFieldFromName ? pFieldFromName(k, name) : nullptr;
+        if (f && pFieldOffset) {
+            size_t off = pFieldOffset(f);
+            if (off > 0x10 && off < 0x4000) return off;
+        }
+        if (!pClassGetParent) break;
+        k = pClassGetParent(k);
+    }
+    return (size_t)-1;
+}
+
+// --- reflection type, root bang GC handle de khong bi GC thu hoi ---
+struct TypeSlot { void *klass; uint32_t handle; };
+static TypeSlot g_slots[16];
+static int g_nslot = 0;
+
+void *TypeObj(void *klass) {
+    if (!g_ok || !klass || !pGCHandleNew) return nullptr;
+
+    for (int i = 0; i < g_nslot; i++) {
+        if (g_slots[i].klass == klass) {
+            void *t = pGCHandleTarget ? pGCHandleTarget(g_slots[i].handle) : nullptr;
+            if (t) return t;
+            g_slots[i].klass = nullptr;
+        }
+    }
+    void *type = pClassGetType(klass);
+    if (!type) return nullptr;
+    void *obj = pTypeGetObject(type);
+    if (!obj) return nullptr;
+    uint32_t h = pGCHandleNew(obj, true);
+    if (h == 0) return nullptr;
+    if (g_nslot < 15) {
+        g_slots[g_nslot].klass = klass;
+        g_slots[g_nslot].handle = h;
+        g_nslot++;
+    }
+    return obj;
+}
+
+std::string Str(void *s) {
+    if (!s || !sm::CanRead(s, 0x14)) return std::string();
+    int32_t len = 0;
+    if (!sm::ReadObj(s, 0x10, &len)) return std::string();
+    if (len <= 0 || len > 256) return std::string();
+    std::string out;
+    out.reserve((size_t)len);
+    const uint16_t *p = (const uint16_t *)((const char *)s + 0x14);
+    if (!sm::CanRead(p, (size_t)len * 2)) return std::string();
+    for (int i = 0; i < len; i++) {
+        uint16_t c = p[i];
+        if (c < 0x80) {
+            if (c == 0 || c == '\n' || c == '\r') break;
+            out.push_back((char)c);
+        } else if (c < 0x800) {
+            out.push_back((char)(0xC0 | (c >> 6)));
+            out.push_back((char)(0x80 | (c & 0x3F)));
+        } else {
+            out.push_back((char)(0xE0 | (c >> 12)));
+            out.push_back((char)(0x80 | ((c >> 6) & 0x3F)));
+            out.push_back((char)(0x80 | (c & 0x3F)));
+        }
+    }
+    return out;
+}
+
+int ArrLen(void *arr) {
+    if (!arr) return 0;
+    uint64_t n = 0;
+    if (!sm::ReadObj(arr, offsetof(Arr, maxLen), &n)) return 0;
+    if (n == 0 || n > 4096) return 0;
+    return (int)n;
+}
+
+void *ArrAt(void *arr, int i) {
+    if (!arr || i < 0) return nullptr;
+    int n = ArrLen(arr);
+    if (i >= n) return nullptr;
+    void *p = nullptr;
+    if (!sm::ReadObj(arr, offsetof(Arr, vec) + (size_t)i * sizeof(void *), &p)) return nullptr;
+    return p;
+}
+
+}  // namespace il2c
+// esp.mm - v1.1.0: doc-only, kiem tra tung con tro truoc khi goi managed code
+#import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
+
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "esp.h"
+#include "config.h"
+#include "mwre/il2cpp.h"
+#include "mwre/log.h"
+#include "mwre/safe_mem.h"
+
+namespace Esp {
+
+// ------------------------------------------------------------------ ABI
+struct Rt {
+    void *camK = nullptr;
+    void *trK = nullptr;
+    void *goK = nullptr;
+    void *compK = nullptr;
+    void *objK = nullptr;
+    void *plK = nullptr;
+    void *dmgK = nullptr;
+
+    void *(*camMain)() = nullptr;
+    Vec3 (*w2s)(void *, Vec3) = nullptr;
+    int (*pixelW)(void *) = nullptr;
+    int (*pixelH)(void *) = nullptr;
+    Vec3 (*getPos)(void *) = nullptr;
+    void *(*getTr)(void *) = nullptr;
+    void *(*getComp)(void *, void *) = nullptr;
+    void *(*getCompChild)(void *, void *, bool) = nullptr;
+    void *(*findObj)(void *) = nullptr;
+
+    void *(*getName)(void *) = nullptr;
+    void *(*getTeam)(void *) = nullptr;
+    bool (*isAi)(void *) = nullptr;
+    bool (*isOwner)(void *) = nullptr;
+    bool (*isDead)(void *) = nullptr;
+
+    size_t fHp = (size_t)-1;
+    size_t fMaxHp = (size_t)-1;
+    size_t fTransform = (size_t)-1;
+
+    bool ok = false;
+    bool logged = false;
+};
+
+static Rt R;
+static bool g_running = false;
+static bool g_inMatch = false;
+static int g_vw = 0, g_vh = 0;
+
+static std::mutex g_mtx;
+static std::vector<Ent> g_ents;
+
+static void *FindClass(const char *name, std::initializer_list<const char *> nss) {
+    for (const char *ns : nss) {
+        void *k = il2c::Class(ns, name);
+        if (k) return k;
+    }
+    return nullptr;
+}
+
+template <typename T>
+static T fn(void *klass, const char *name, int argc) {
+    return (T)il2c::Method(klass, name, argc);
+}
+
+static bool Setup() {
+    if (R.ok) return true;
+    if (!il2c::ApiOk()) return false;
+
+    R.camK = il2c::Class("UnityEngine", "Camera");
+    R.trK = il2c::Class("UnityEngine", "Transform");
+    R.compK = il2c::Class("UnityEngine", "Component");
+    R.objK = il2c::Class("UnityEngine", "Object");
+    R.plK = FindClass("NetPlayer", {"WildWest.NetControllers", "WildWest", ""});
+    R.dmgK = FindClass("DamageableBase", {"", "WildWest.NetControllers", "WildWest", "WildWest.Damage"});
+
+    if (!R.camK || !R.trK || !R.compK || !R.objK || !R.plK) {
+        if (!R.logged) {
+            R.logged = true;
+            mwlog("esp:setup missing cam=%p tr=%p comp=%p obj=%p player=%p dmg=%p",
+                  R.camK, R.trK, R.compK, R.objK, R.plK, R.dmgK);
+        }
+        return false;
+    }
+
+    R.camMain = fn<void *(*)()>(R.camK, "get_main", 0);
+    if (!R.camMain) R.camMain = fn<void *(*)()>(R.camK, "get_current", 0);
+    R.w2s = fn<Vec3 (*)(void *, Vec3)>(R.camK, "WorldToScreenPoint", 1);
+    R.pixelW = fn<int (*)(void *)>(R.camK, "get_pixelWidth", 0);
+    R.pixelH = fn<int (*)(void *)>(R.camK, "get_pixelHeight", 0);
+
+    R.getTr = fn<void *(*)(void *)>(R.compK, "get_transform", 0);
+    R.getComp = fn<void *(*)(void *, void *)>(R.compK, "GetComponent", 1);
+    R.getCompChild = fn<void *(*)(void *, void *, bool)>(R.compK, "GetComponentInChildren", 2);
+    R.getPos = fn<Vec3 (*)(void *)>(R.trK, "get_position", 0);
+    R.findObj = fn<void *(*)(void *)>(R.objK, "FindObjectsOfType", 1);
+
+    R.getName = fn<void *(*)(void *)>(R.plK, "GetPlayerName", 0);
+    R.getTeam = fn<void *(*)(void *)>(R.plK, "GetTeamId", 0);
+    R.isAi = fn<bool (*)(void *)>(R.plK, "IsAiPlayer", 0);
+    R.isOwner = fn<bool (*)(void *)>(R.plK, "IsNetPlayerOwner", 0);
+
+    if (R.dmgK) {
+        R.isDead = fn<bool (*)(void *)>(R.dmgK, "CheckIsDead", 0);
+        R.fHp = il2c::FieldOffset(R.dmgK, "Health");
+        R.fMaxHp = il2c::FieldOffset(R.dmgK, "_initHealth");
+        if (R.fHp == (size_t)-1) R.fHp = 0x8C;
+        if (R.fMaxHp == (size_t)-1) R.fMaxHp = 0x90;
+    }
+    R.fTransform = il2c::FieldOffset(R.plK, "<mTransform>k__BackingField");
+    if (R.fTransform == (size_t)-1) R.fTransform = 0x30;
+
+    R.ok = R.camMain && R.w2s && R.findObj && R.getTr && R.getPos;
+    mwlog("esp:setup ok=%d cam=%d w2s=%d find=%d name=%d team=%d ai=%d own=%d hp=%zu ftr=%zu",
+          (int)R.ok, R.camMain != nullptr, R.w2s != nullptr, R.findObj != nullptr,
+          R.getName != nullptr, R.getTeam != nullptr, R.isAi != nullptr,
+          R.isOwner != nullptr, R.fHp, R.fTransform);
+    return R.ok;
+}
+
+// ------------------------------------------------------------------ sample
+static void Publish(std::vector<Ent> &&v, bool inMatch, int w, int h) {
+    std::lock_guard<std::mutex> lk(g_mtx);
+    g_ents = std::move(v);
+    g_inMatch = inMatch;
+    if (w > 0) g_vw = w;
+    if (h > 0) g_vh = h;
+}
+
+static bool LooksLikeObj(void *p) {
+    void *klass = nullptr;
+    return sm::ReadObj(p, 0x0, &klass) && klass && sm::CanRead(klass, 0x20);
+}
+
+static void SampleNow() {
+    Settings &S = Config::Get();
+    if (!S.master) { Publish({}, false, 0, 0); return; }
+    if (!il2c::Resolve() || !Setup()) { Publish({}, false, 0, 0); return; }
+
+    void *cam = R.camMain();
+    if (!cam) { Publish({}, false, 0, 0); return; }
+
+    int w = R.pixelW ? R.pixelW(cam) : 0;
+    int h = R.pixelH ? R.pixelH(cam) : 0;
+    if (w <= 0 || h <= 0) {
+        CGRect b = UIScreen.mainScreen.bounds;
+        CGFloat sc = UIScreen.mainScreen.scale;
+        w = (int)(b.size.width * sc);
+        h = (int)(b.size.height * sc);
+    }
+    if (w <= 0 || h <= 0) return;
+
+    Vec3 camPos{0, 0, 0};
+    void *camTr = R.getTr(cam);
+    if (camTr) camPos = R.getPos(camTr);
+
+    void *playerType = il2c::TypeObj(R.plK);
+    if (!playerType) { Publish({}, false, w, h); return; }
+
+    void *arr = R.findObj(playerType);
+    int n = il2c::ArrLen(arr);
+
+    std::vector<Ent> out;
+    out.reserve(n > 0 && n < 512 ? (size_t)n : 0);
+
+    std::string selfTeam;
+    bool haveSelfTeam = false;
+
+    // pass 1: tim team cua chinh minh
+    for (int i = 0; i < n; i++) {
+        void *p = il2c::ArrAt(arr, i);
+        if (!p || !LooksLikeObj(p)) continue;
+        if (R.isOwner && !R.isOwner(p)) continue;
+        if (R.getTeam) selfTeam = il2c::Str(R.getTeam(p));
+        haveSelfTeam = !selfTeam.empty();
+        break;
+    }
+
+    void *dmgType = R.dmgK ? il2c::TypeObj(R.dmgK) : nullptr;
+
+    for (int i = 0; i < n; i++) {
+        void *p = il2c::ArrAt(arr, i);
+        if (!p || !LooksLikeObj(p)) continue;
+
+        bool isSelf = R.isOwner ? R.isOwner(p) : false;
+        if (isSelf && !S.showSelf) continue;
+
+        bool bot = R.isAi ? R.isAi(p) : false;
+        if (bot && !S.bot) continue;
+
+        std::string team;
+        if (R.getTeam) team = il2c::Str(R.getTeam(p));
+        bool sameTeam = haveSelfTeam && !team.empty() && team == selfTeam;
+        if (sameTeam && !isSelf && !S.team) continue;
+
+        void *tr = R.getTr(p);
+        if (!tr && R.fTransform != (size_t)-1) sm::ReadObj(p, R.fTransform, &tr);
+        if (!tr) continue;
+
+        Vec3 wp = R.getPos(tr);
+        float dist = Len3D(wp - camPos);
+        if (dist < S.minDist || dist > S.maxDist) continue;
+
+        Vec3 sp = R.w2s(cam, wp);
+        if (sp.z <= 0.01f) continue;
+        if (sp.x < -80 || sp.y < -80 || sp.x > w + 80 || sp.y > h + 80) continue;
+
+        Vec3 hpW = wp + Vec3{0.f, 1.78f, 0.f};
+        Vec3 spHead = R.w2s(cam, hpW);
+        if (spHead.z <= 0.01f) spHead = sp;
+
+        Ent e;
+        // Unity: goc duoi trai -> UIKit: goc tren trai
+        e.screen = Vec2{sp.x, (float)h - sp.y};
+        e.feet = e.screen;
+        e.head = Vec2{spHead.x, (float)h - spHead.y};
+        if (e.head.y > e.feet.y - 6.f) e.head.y = e.feet.y - 6.f;
+        e.dist = dist;
+        e.bot = bot;
+        e.isSelf = isSelf;
+        e.team = team;
+        e.sameTeam = sameTeam;
+        if (R.getName) {
+            std::string nm = il2c::Str(R.getName(p));
+            if (nm.size() > 24) nm.resize(24);
+            e.name = nm;
+        }
+        if (e.name.empty()) e.name = bot ? "BOT" : "Player";
+
+        if (R.dmgK && dmgType) {
+            void *dmg = R.getCompChild ? R.getCompChild(p, dmgType, true) : nullptr;
+            if (!dmg && R.getComp) dmg = R.getComp(p, dmgType);
+            if (dmg && LooksLikeObj(dmg)) {
+                float hp = -1, mx = -1;
+                if (sm::ReadObj(dmg, R.fHp, &hp) && hp >= 0 && hp < 100000) e.hp = hp;
+                if (sm::ReadObj(dmg, R.fMaxHp, &mx) && mx > 0 && mx < 100000) e.maxHp = mx;
+                if (R.isDead && R.isDead(dmg)) e.dead = true;
+            }
+        }
+        if (e.dead) continue;
+        out.push_back(std::move(e));
+    }
+
+    bool inMatch = n > 1;
+    Publish(std::move(out), inMatch, w, h);
+}
+
+}  // namespace Esp  (pause: ObjC class phai khai bao o global scope)
+
+@interface MWEspDriver : NSObject
+- (void)fire:(NSTimer *)t;
+@end
+
+namespace Esp {
+
+static void DriverTick();
+
+// ------------------------------------------------------------------ timer
+static NSTimer *g_timer = nil;
+
+static void ScheduleNext();
+
+static void DriverTick() {
+    @autoreleasepool {
+        @try {
+            SampleNow();
+        } @catch (NSException *e) {
+            mwlog("esp:exception %s", e.reason.UTF8String ?: "?");
+        }
+    }
+    ScheduleNext();
+}
+
+static MWEspDriver *g_driver = nil;
+
+static void ScheduleNext() {
+    if (!g_running) return;
+    Settings &S = Config::Get();
+    double base = 0.12;
+    double jitter = S.randomTiming ? ((double)(arc4random_uniform(700) / 10000.0)) : 0.0;
+    NSTimeInterval iv = base + jitter;
+    g_timer = [NSTimer scheduledTimerWithTimeInterval:iv
+                                               target:g_driver
+                                             selector:@selector(fire:)
+                                             userInfo:nil
+                                              repeats:NO];
+    g_timer.tolerance = iv * 0.25;
+    [NSRunLoop.mainRunLoop addTimer:g_timer forMode:NSRunLoopCommonModes];
+}
+
+void Start() {
+    if (g_running) return;
+    g_running = true;
+    if (!g_driver) g_driver = [MWEspDriver new];
+    il2c::Resolve();
+    ScheduleNext();
+    mwlog("esp:start");
+}
+
+void Stop() {
+    g_running = false;
+    [g_timer invalidate];
+    g_timer = nil;
+    Publish({}, false, 0, 0);
+}
+
+bool Running() { return g_running; }
+bool Ready() { return R.ok; }
+bool InGame() { return InMatch(); }
+bool InMatch() {
+    std::lock_guard<std::mutex> lk(g_mtx);
+    return g_inMatch;
+}
+int ViewW() {
+    std::lock_guard<std::mutex> lk(g_mtx);
+    return g_vw > 0 ? g_vw : (int)(UIScreen.mainScreen.bounds.size.width * UIScreen.mainScreen.scale);
+}
+int ViewH() {
+    std::lock_guard<std::mutex> lk(g_mtx);
+    return g_vh > 0 ? g_vh : (int)(UIScreen.mainScreen.bounds.size.height * UIScreen.mainScreen.scale);
+}
+std::vector<Ent> Snapshot() {
+    std::lock_guard<std::mutex> lk(g_mtx);
+    return g_ents;
+}
+
+}  // namespace Esp
+
+@implementation MWEspDriver
+- (void)fire:(NSTimer *)t { Esp::DriverTick(); }
+@end
+// overlay.mm - v1.1.0: cua so trong suot + ve ESP
+#import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
+
+#include <vector>
+
+#include "overlay.h"
+#include "esp.h"
+#include "config.h"
+#include "menu.h"
+#include "stealth.h"
+#include "mwre/log.h"
+
+@interface MWRefresher : NSObject
++ (instancetype)shared;
+- (void)tick:(CADisplayLink *)l;
+@end
+
+// ---------------------------------------------------------------- draw view
+@interface MWOverlayView : UIView
+@end
+
+@implementation MWOverlayView
+- (instancetype)initWithFrame:(CGRect)f {
+    if ((self = [super initWithFrame:f])) {
+        self.backgroundColor = UIColor.clearColor;
+        self.opaque = NO;
+        self.userInteractionEnabled = NO;
+        self.contentMode = UIViewContentModeRedraw;
+    }
+    return self;
+}
+- (BOOL)canBecomeFirstResponder { return NO; }
+
+static UIColor *C4(float r, float g, float b, float a) {
+    return [UIColor colorWithRed:r green:g blue:b alpha:a];
+}
+
+- (void)drawRect:(CGRect)rect {
+    CGContextRef ctx = UIGraphicsGetCurrentContext();
+    if (!ctx) return;
+
+    Settings &S = Config::Get();
+    if (!S.master) return;
+
+    std::vector<Esp::Ent> list = Esp::Snapshot();
+    if (list.empty()) return;
+
+    const CGSize sz = self.bounds.size;
+    const CGFloat sx = sz.width / (CGFloat)(Esp::ViewW() > 0 ? Esp::ViewW() : 1);
+    const CGFloat sy = sz.height / (CGFloat)(Esp::ViewH() > 0 ? Esp::ViewH() : 1);
+    if (sx <= 0 || sy <= 0) return;
+
+    UIFont *font = [UIFont monospacedSystemFontOfSize:S.fontSize weight:UIFontWeightSemibold];
+    UIFont *small = [UIFont monospacedSystemFontOfSize:MAX(8.f, S.fontSize - 2.f)
+                                                weight:UIFontWeightBold];
+
+    CGContextSetShouldAntialias(ctx, true);
+    CGContextSetLineJoin(ctx, kCGLineJoinRound);
+
+    for (const auto &e : list) {
+        UIColor *c;
+        if (e.isSelf)           c = C4(0.30f, 0.85f, 1.00f, 0.95f);
+        else if (e.sameTeam)  c = C4(0.35f, 0.95f, 0.50f, 0.95f);
+        else if (e.bot)       c = C4(0.72f, 0.72f, 0.78f, 0.90f);
+        else                  c = C4(1.00f, 0.23f, 0.33f, 0.95f);
+
+        CGFloat fx = e.feet.x * sx;
+        CGFloat fy = e.feet.y * sy;
+        CGFloat hx = e.head.x * sx;
+        CGFloat hy = e.head.y * sy;
+
+        CGFloat bh = fy - hy;
+        if (bh < 10) continue;
+        CGFloat bw = bh * 0.45f;
+        if (bw < 8) bw = 8;
+        CGFloat bx = fx - bw / 2;
+
+        if (S.box) {
+            if (S.outlined) {
+                CGContextSetStrokeColorWithColor(ctx, C4(0, 0, 0, 0.55).CGColor);
+                CGContextSetLineWidth(ctx, S.thick + 2.0f);
+                CGContextStrokeRect(ctx, CGRectMake(bx, hy, bw, bh));
+            }
+            CGContextSetStrokeColorWithColor(ctx, c.CGColor);
+            CGContextSetLineWidth(ctx, S.thick);
+            CGContextStrokeRect(ctx, CGRectMake(bx, hy, bw, bh));
+
+            // 4 goc dam hon cho de nhin
+            CGFloat k = MIN(bw, bh) * 0.22f;
+            CGContextSetLineWidth(ctx, S.thick + 0.8f);
+            CGContextMoveToPoint(ctx, bx, hy + k); CGContextAddLineToPoint(ctx, bx, hy);
+            CGContextAddLineToPoint(ctx, bx + k, hy);
+            CGContextMoveToPoint(ctx, bx + bw - k, hy); CGContextAddLineToPoint(ctx, bx + bw, hy);
+            CGContextAddLineToPoint(ctx, bx + bw, hy + k);
+            CGContextMoveToPoint(ctx, bx, hy + bh - k); CGContextAddLineToPoint(ctx, bx, hy + bh);
+            CGContextAddLineToPoint(ctx, bx + k, hy + bh);
+            CGContextMoveToPoint(ctx, bx + bw - k, hy + bh); CGContextAddLineToPoint(ctx, bx + bw, hy + bh);
+            CGContextAddLineToPoint(ctx, bx + bw, hy + bh - k);
+            CGContextStrokePath(ctx);
+        }
+
+        if (S.line) {
+            CGContextSetStrokeColorWithColor(ctx, [c colorWithAlphaComponent:0.35f].CGColor);
+            CGContextSetLineWidth(ctx, 1.0);
+            CGContextMoveToPoint(ctx, sz.width / 2, sz.height - 2);
+            CGContextAddLineToPoint(ctx, fx, fy);
+            CGContextStrokePath(ctx);
+        }
+
+        if (S.hp && e.hp >= 0 && e.maxHp > 0) {
+            CGFloat p = e.hp / e.maxHp;
+            if (p < 0) p = 0;
+            if (p > 1) p = 1;
+            CGFloat hpx = bx - 5;
+            CGFloat hph = bh;
+            CGContextSetFillColorWithColor(ctx, C4(0, 0, 0, 0.55).CGColor);
+            CGContextFillRect(ctx, CGRectMake(hpx - 1, hy - 1, 4.5f, hph + 2));
+            UIColor *hc = p > 0.5 ? C4(0.30f, 0.95f, 0.45f, 1) : (p > 0.22 ? C4(1, 0.80f, 0.20f, 1) : C4(1, 0.25f, 0.30f, 1));
+            CGContextSetFillColorWithColor(ctx, hc.CGColor);
+            CGContextFillRect(ctx, CGRectMake(hpx, hy + hph * (1 - p), 2.5f, hph * p));
+        }
+
+        NSString *label = nil;
+        if (S.name) label = [NSString stringWithUTF8String:e.name.c_str()];
+        if (label.length) {
+            NSMutableString *ms = [label mutableCopy];
+            if (e.bot) [ms appendString:@"  [BOT]"];
+            if (S.dist) [ms appendFormat:@"  %.0fm", e.dist];
+            NSDictionary *attrs = @{
+                NSFontAttributeName: font,
+                NSForegroundColorAttributeName: c,
+                NSStrokeColorAttributeName: UIColor.blackColor,
+                NSStrokeWidthAttributeName: S.outlined ? @(-3.5) : @(0),
+            };
+            CGSize ts = [ms sizeWithAttributes:attrs];
+            [ms drawAtPoint:CGPointMake(fx - ts.width / 2, hy - ts.height - 3) withAttributes:attrs];
+        }
+    }
+}
+@end
+
+// ---------------------------------------------------------------- window
+@interface MWContainer : UIView
+@end
+
+@implementation MWContainer
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *v = [super hitTest:point withEvent:event];
+    if (v == self) return nil;      // cho touch xuyen xuong game
+    return v;
+}
+@end
+
+@interface MWWindow : UIWindow
+@end
+
+@implementation MWWindow
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *v = [super hitTest:point withEvent:event];
+    if (v == self || v == self.rootViewController.view) return nil;
+    return v;
+}
+- (BOOL)canBecomeKeyWindow { return NO; }
+@end
+
+// ---------------------------------------------------------------- state
+static MWWindow *g_win = nil;
+static MWContainer *g_container = nil;
+static MWOverlayView *g_draw = nil;
+static BOOL g_interactive = NO;
+static BOOL g_hidden = NO;
+
+namespace Overlay {
+
+static UIWindowScene *findScene() {
+    UIWindowScene *fallback = nil;
+    for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
+        if (![s isKindOfClass:UIWindowScene.class]) continue;
+        UIWindowScene *ws = (UIWindowScene *)s;
+        if (!fallback) fallback = ws;
+        if (ws.activationState == UISceneActivationStateForegroundActive) return ws;
+    }
+    return fallback;
+}
+
+void Start() {
+    if (g_win) { g_win.hidden = g_hidden; return; }
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ Start(); });
+        return;
+    }
+
+    UIWindowScene *scene = findScene();
+    if (!scene) return;
+
+    CGRect frame = scene.coordinateSpace.bounds;
+    if (CGRectIsEmpty(frame)) frame = UIScreen.mainScreen.bounds;
+
+    g_win = [[MWWindow alloc] initWithWindowScene:scene];
+    g_win.frame = frame;
+    g_win.windowLevel = UIWindowLevelAlert + 2;
+    g_win.backgroundColor = UIColor.clearColor;
+    g_win.opaque = NO;
+    g_win.hidden = NO;
+    g_win.rootViewController = [UIViewController new];
+    g_win.rootViewController.view.backgroundColor = UIColor.clearColor;
+
+    g_container = [[MWContainer alloc] initWithFrame:g_win.bounds];
+    g_container.backgroundColor = UIColor.clearColor;
+    g_container.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [g_win.rootViewController.view addSubview:g_container];
+
+    g_draw = [[MWOverlayView alloc] initWithFrame:g_container.bounds];
+    g_draw.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [g_container addSubview:g_draw];
+
+    Menu::Install(g_container);
+    Stealth::InstallPanic(g_container);
+
+    mwlog("overlay:start frame=%.0fx%.0f", frame.size.width, frame.size.height);
+
+    if (Config::Get().screenShield) Stealth::ApplyScreenShield(true);
+
+    // ve lai 60fps (chi khi co du lieu)
+    CADisplayLink *link = [CADisplayLink displayLinkWithTarget:[MWRefresher shared]
+                                                      selector:@selector(tick:)];
+    [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+
+void Stop() {
+    g_win.hidden = YES;
+    g_win = nil;
+    g_container = nil;
+    g_draw = nil;
+}
+
+UIView *RootView() { return g_container; }
+
+void SetInteractive(bool on) { g_interactive = on; }
+
+void SetHidden(bool h) {
+    g_hidden = h;
+    g_win.hidden = h;
+}
+
+bool IsRunning() { return g_win != nil; }
+
+void Redraw() {
+    [g_draw setNeedsDisplay];
+}
+
+}  // namespace Overlay
+
+// ---------------------------------------------------------------- refresher
+@implementation MWRefresher
++ (instancetype)shared {
+    static MWRefresher *s = nil;
+    if (!s) s = [MWRefresher new];
+    return s;
+}
+- (void)tick:(CADisplayLink *)l {
+    if (g_hidden || !g_draw) return;
+    if (!Config::Get().master) return;
+    [g_draw setNeedsDisplay];
+}
+@end

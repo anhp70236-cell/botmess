@@ -1,4 +1,3 @@
-// esp.mm - v1.1.0: doc-only, kiem tra tung con tro truoc khi goi managed code
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 
@@ -14,7 +13,6 @@
 
 namespace Esp {
 
-// ------------------------------------------------------------------ ABI
 struct Rt {
     void *camK = nullptr;
     void *trK = nullptr;
@@ -117,14 +115,9 @@ static bool Setup() {
     if (R.fTransform == (size_t)-1) R.fTransform = 0x30;
 
     R.ok = R.camMain && R.w2s && R.findObj && R.getTr && R.getPos;
-    mwlog("esp:setup ok=%d cam=%d w2s=%d find=%d name=%d team=%d ai=%d own=%d hp=%zu ftr=%zu",
-          (int)R.ok, R.camMain != nullptr, R.w2s != nullptr, R.findObj != nullptr,
-          R.getName != nullptr, R.getTeam != nullptr, R.isAi != nullptr,
-          R.isOwner != nullptr, R.fHp, R.fTransform);
     return R.ok;
 }
 
-// ------------------------------------------------------------------ sample
 static void Publish(std::vector<Ent> &&v, bool inMatch, int w, int h) {
     std::lock_guard<std::mutex> lk(g_mtx);
     g_ents = std::move(v);
@@ -140,11 +133,23 @@ static bool LooksLikeObj(void *p) {
 
 static void SampleNow() {
     Settings &S = Config::Get();
-    if (!S.master) { Publish({}, false, 0, 0); return; }
     if (!il2c::Resolve() || !Setup()) { Publish({}, false, 0, 0); return; }
 
     void *cam = R.camMain();
     if (!cam) { Publish({}, false, 0, 0); return; }
+
+    void *playerType = il2c::TypeObj(R.plK);
+    if (!playerType) { Publish({}, false, 0, 0); return; }
+
+    void *arr = R.findObj(playerType);
+    int n = il2c::ArrLen(arr);
+    bool inMatch = n > 1;
+
+    // Khi chua vao tran hoac ESP dang tat: ngung doc bo nho sau (anti-bot scan)
+    if (!inMatch || !S.master) {
+        Publish({}, inMatch, 0, 0);
+        return;
+    }
 
     int w = R.pixelW ? R.pixelW(cam) : 0;
     int h = R.pixelH ? R.pixelH(cam) : 0;
@@ -160,19 +165,12 @@ static void SampleNow() {
     void *camTr = R.getTr(cam);
     if (camTr) camPos = R.getPos(camTr);
 
-    void *playerType = il2c::TypeObj(R.plK);
-    if (!playerType) { Publish({}, false, w, h); return; }
-
-    void *arr = R.findObj(playerType);
-    int n = il2c::ArrLen(arr);
-
     std::vector<Ent> out;
     out.reserve(n > 0 && n < 512 ? (size_t)n : 0);
 
     std::string selfTeam;
     bool haveSelfTeam = false;
 
-    // pass 1: tim team cua chinh minh
     for (int i = 0; i < n; i++) {
         void *p = il2c::ArrAt(arr, i);
         if (!p || !LooksLikeObj(p)) continue;
@@ -216,7 +214,6 @@ static void SampleNow() {
         if (spHead.z <= 0.01f) spHead = sp;
 
         Ent e;
-        // Unity: goc duoi trai -> UIKit: goc tren trai
         e.screen = Vec2{sp.x, (float)h - sp.y};
         e.feet = e.screen;
         e.head = Vec2{spHead.x, (float)h - spHead.y};
@@ -247,11 +244,10 @@ static void SampleNow() {
         out.push_back(std::move(e));
     }
 
-    bool inMatch = n > 1;
     Publish(std::move(out), inMatch, w, h);
 }
 
-}  // namespace Esp  (pause: ObjC class phai khai bao o global scope)
+}  // namespace Esp
 
 @interface MWEspDriver : NSObject
 - (void)fire:(NSTimer *)t;
@@ -260,10 +256,7 @@ static void SampleNow() {
 namespace Esp {
 
 static void DriverTick();
-
-// ------------------------------------------------------------------ timer
 static NSTimer *g_timer = nil;
-
 static void ScheduleNext();
 
 static void DriverTick() {
@@ -282,15 +275,16 @@ static MWEspDriver *g_driver = nil;
 static void ScheduleNext() {
     if (!g_running) return;
     Settings &S = Config::Get();
-    double base = 0.12;
-    double jitter = S.randomTiming ? ((double)(arc4random_uniform(700) / 10000.0)) : 0.0;
+    bool active = S.master && InMatch();
+    double base = active ? 0.11 : 0.70;
+    double jitter = (double)arc4random_uniform(active ? 950 : 3500) / 10000.0;
     NSTimeInterval iv = base + jitter;
     g_timer = [NSTimer scheduledTimerWithTimeInterval:iv
                                                target:g_driver
                                              selector:@selector(fire:)
                                              userInfo:nil
                                               repeats:NO];
-    g_timer.tolerance = iv * 0.25;
+    g_timer.tolerance = iv * 0.30;
     [NSRunLoop.mainRunLoop addTimer:g_timer forMode:NSRunLoopCommonModes];
 }
 
@@ -300,7 +294,6 @@ void Start() {
     if (!g_driver) g_driver = [MWEspDriver new];
     il2c::Resolve();
     ScheduleNext();
-    mwlog("esp:start");
 }
 
 void Stop() {

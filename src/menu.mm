@@ -1,4 +1,3 @@
-// menu.mm — panel dieu khien kieu iOS (blur, switch, slider, FAB keo duoc)
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #include "menu.h"
@@ -6,7 +5,6 @@
 #include "esp.h"
 #include "stealth.h"
 
-// ------------------------------------------------------------------ helpers
 static UIColor *HexCol(uint32_t v, CGFloat a) {
     return [UIColor colorWithRed:((v >> 16) & 0xFF) / 255.0
                            green:((v >> 8) & 0xFF) / 255.0
@@ -23,7 +21,21 @@ static void SaveSoon(void) {
     });
 }
 
-// ------------------------------------------------------------------ row: switch
+static void QuickToggleAllESP(void) {
+    Settings &S = Config::Get();
+    BOOL next = !S.master;
+    S.master = next;
+    if (next) {
+        S.box = true;
+        S.name = true;
+        S.dist = true;
+        S.hp = true;
+        S.line = true;
+        S.bot = true;
+    }
+    SaveSoon();
+}
+
 @interface MWSwitchRow : UIView
 @property (nonatomic, copy) void (^onChange)(BOOL);
 - (instancetype)initWithTitle:(NSString *)title sub:(NSString *)sub on:(BOOL)on;
@@ -72,13 +84,10 @@ static void SaveSoon(void) {
     }
     return self;
 }
-- (void)changed {
-    if (self.onChange) self.onChange(_sw.isOn);
-}
+- (void)changed { if (self.onChange) self.onChange(_sw.isOn); }
 - (void)setOn:(BOOL)on { _sw.on = on; }
 @end
 
-// ------------------------------------------------------------------ row: slider
 @interface MWSliderRow : UIView
 @property (nonatomic, copy) void (^onChange)(double);
 - (instancetype)initWithTitle:(NSString *)title min:(double)mn max:(double)mx value:(double)v fmt:(NSString *(^)(double))fmt;
@@ -135,70 +144,67 @@ static void SaveSoon(void) {
 }
 @end
 
-// ------------------------------------------------------------------ FAB
+// Nut tang hinh chi hien trong tran (alpha 0.08), cham 1 lan bat/tat full ESP, giu lau mo bang cai dat
 @interface MWFab : UIView
 @property (nonatomic, copy) void (^onTap)(void);
+@property (nonatomic, copy) void (^onHold)(void);
 @end
 
 @implementation MWFab {
-    CAGradientLayer *_grad;
+    UIView *_dot;
 }
 - (instancetype)initWithFrame:(CGRect)f {
     if ((self = [super initWithFrame:f])) {
+        self.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.06];
         self.layer.cornerRadius = f.size.width / 2;
-        self.layer.cornerCurve = kCACornerCurveContinuous;
-        self.layer.masksToBounds = NO;
-        self.layer.shadowColor = UIColor.blackColor.CGColor;
-        self.layer.shadowOpacity = 0.35;
-        self.layer.shadowRadius = 12;
-        self.layer.shadowOffset = CGSizeMake(0, 4);
+        self.layer.borderWidth = 0.5;
+        self.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.12].CGColor;
+        self.alpha = 0.12;
 
-        _grad = [CAGradientLayer layer];
-        _grad.frame = self.bounds;
-        _grad.cornerRadius = f.size.width / 2;
-        _grad.colors = @[(id)HexCol(0xFF2D55, 1.0).CGColor, (id)HexCol(0x7A0A2E, 1.0).CGColor];
-        _grad.startPoint = CGPointMake(0, 0);
-        _grad.endPoint = CGPointMake(1, 1);
-        [self.layer addSublayer:_grad];
-
-        UIImageView *ic = [[UIImageView alloc] initWithImage:
-            [UIImage systemImageNamed:@"scope" withConfiguration:
-                [UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightSemibold]]];
-        ic.tintColor = UIColor.whiteColor;
-        ic.center = CGPointMake(f.size.width / 2, f.size.height / 2);
-        ic.autoresizingMask = UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleLeftMargin |
-                              UIViewAutoresizingFlexibleBottomMargin | UIViewAutoresizingFlexibleRightMargin;
-        [self addSubview:ic];
+        _dot = [[UIView alloc] initWithFrame:CGRectMake((f.size.width - 6) / 2, (f.size.height - 6) / 2, 6, 6)];
+        _dot.layer.cornerRadius = 3;
+        _dot.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.35];
+        [self addSubview:_dot];
 
         UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapped)];
         [self addGestureRecognizer:tap];
         UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(panned:)];
         [self addGestureRecognizer:pan];
         UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(hold:)];
-        lp.minimumPressDuration = 0.8;
+        lp.minimumPressDuration = 0.75;
         [self addGestureRecognizer:lp];
     }
     return self;
 }
-- (void)tapped { if (self.onTap) self.onTap(); }
+- (void)syncState {
+    BOOL inMatch = Esp::InMatch();
+    self.hidden = (!inMatch || Config::Get().hideFab || Stealth::IsPanic());
+    if (!self.hidden) {
+        _dot.backgroundColor = Config::Get().master
+            ? [UIColor colorWithRed:0.18 green:0.85 blue:0.42 alpha:0.55]
+            : [UIColor colorWithWhite:1.0 alpha:0.25];
+    }
+}
+- (void)tapped {
+    if (self.onTap) self.onTap();
+    [self syncState];
+}
 - (void)panned:(UIPanGestureRecognizer *)g {
     CGPoint t = [g translationInView:self.superview];
     CGPoint c = self.center;
     c.x += t.x; c.y += t.y;
     CGSize s = self.superview.bounds.size;
-    c.x = MAX(34, MIN(s.width - 34, c.x));
-    c.y = MAX(60, MIN(s.height - 60, c.y));
+    c.x = MAX(20, MIN(s.width - 20, c.x));
+    c.y = MAX(40, MIN(s.height - 40, c.y));
     self.center = c;
     [g setTranslation:CGPointZero inView:self.superview];
 }
 - (void)hold:(UILongPressGestureRecognizer *)g {
     if (g.state != UIGestureRecognizerStateBegan) return;
-    if (!Config::Get().panicTriple) return;
-    if (Stealth::IsPanic()) Stealth::Restore(); else Stealth::Panic();
+    if (self.onHold) self.onHold();
 }
 @end
 
-// ------------------------------------------------------------------ panel
 @interface MWPanel : UIView
 @end
 
@@ -214,33 +220,38 @@ static void SaveSoon(void) {
 - (instancetype)initWithFrame:(CGRect)f {
     if ((self = [super initWithFrame:f])) {
         self.layer.cornerRadius = 22;
-        self.layer.cornerCurve = kCACornerCurveContinuous;
+        if (@available(iOS 13.0, *)) {
+            self.layer.cornerCurve = kCACornerCurveContinuous;
+        }
         self.layer.masksToBounds = YES;
         self.layer.borderWidth = 1.0;
         self.layer.borderColor = HexCol(0xFF2D55, 0.35).CGColor;
 
-        _blur = [[UIVisualEffectView alloc] initWithEffect:
-                 [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark]];
+        UIBlurEffectStyle style = UIBlurEffectStyleDark;
+        if (@available(iOS 13.0, *)) {
+            style = UIBlurEffectStyleSystemChromeMaterialDark;
+        }
+        _blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:style]];
         _blur.frame = self.bounds;
         _blur.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [self addSubview:_blur];
 
-        // header
         UILabel *title = [UILabel new];
-        title.text = @"MWRE SHADOW HUD";
+        title.text = @"MWRE STEALTH";
         title.font = [UIFont systemFontOfSize:15 weight:UIFontWeightBold];
         title.textColor = HexCol(0xFF2D55, 1.0);
         title.translatesAutoresizingMaskIntoConstraints = NO;
 
         _status = [UILabel new];
-        _status.text = @"idle";
+        _status.text = @"standby";
         _status.font = [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightMedium];
         _status.textColor = HexCol(0x30D158, 0.9);
         _status.translatesAutoresizingMaskIntoConstraints = NO;
 
         UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
-        [close setImage:[UIImage systemImageNamed:@"xmark.circle.fill"] forState:UIControlStateNormal];
-        close.tintColor = HexCol(0xFFFFFF, 0.55);
+        [close setTitle:@"X" forState:UIControlStateNormal];
+        close.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightBold];
+        close.tintColor = HexCol(0xFFFFFF, 0.75);
         close.translatesAutoresizingMaskIntoConstraints = NO;
         [close addTarget:self action:@selector(close) forControlEvents:UIControlEventTouchUpInside];
 
@@ -248,10 +259,12 @@ static void SaveSoon(void) {
         [_blur.contentView addSubview:_status];
         [_blur.contentView addSubview:close];
 
-        _seg = [[UISegmentedControl alloc] initWithItems:@[@"ESP", @"AIM", @"CÀI ĐẶT"]];
+        _seg = [[UISegmentedControl alloc] initWithItems:@[@"ESP", @"C\u00C0I \u0110\u1EB6T"]];
         _seg.selectedSegmentIndex = 0;
         _seg.translatesAutoresizingMaskIntoConstraints = NO;
-        _seg.selectedSegmentTintColor = HexCol(0xFF2D55, 1.0);
+        if (@available(iOS 13.0, *)) {
+            _seg.selectedSegmentTintColor = HexCol(0xFF2D55, 1.0);
+        }
         _seg.backgroundColor = HexCol(0xFFFFFF, 0.06);
         [_seg setTitleTextAttributes:@{NSForegroundColorAttributeName: HexCol(0xFFFFFF, 0.85),
                                        NSFontAttributeName: [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]}
@@ -280,8 +293,8 @@ static void SaveSoon(void) {
             [_status.centerYAnchor constraintEqualToAnchor:title.centerYAnchor],
             [close.trailingAnchor constraintEqualToAnchor:_blur.contentView.trailingAnchor constant:-12],
             [close.centerYAnchor constraintEqualToAnchor:title.centerYAnchor],
-            [close.widthAnchor constraintEqualToConstant:26],
-            [close.heightAnchor constraintEqualToConstant:26],
+            [close.widthAnchor constraintEqualToConstant:28],
+            [close.heightAnchor constraintEqualToConstant:28],
             [_seg.leadingAnchor constraintEqualToAnchor:_blur.contentView.leadingAnchor constant:14],
             [_seg.trailingAnchor constraintEqualToAnchor:_blur.contentView.trailingAnchor constant:-14],
             [_seg.topAnchor constraintEqualToAnchor:title.bottomAnchor constant:10],
@@ -297,7 +310,6 @@ static void SaveSoon(void) {
             [_stack.widthAnchor constraintEqualToAnchor:_scroll.widthAnchor constant:-32],
         ]];
 
-        // chan chup man hinh (secure field trick) — chi anh huong cua so rieng nay
         _shield = [UITextField new];
         _shield.secureTextEntry = YES;
         _shield.userInteractionEnabled = NO;
@@ -315,9 +327,6 @@ static void SaveSoon(void) {
         [self addGestureRecognizer:drag];
 
         [self buildRows:0];
-
-        CADisplayLink *l = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
-        [l addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     }
     return self;
 }
@@ -325,17 +334,15 @@ static void SaveSoon(void) {
 - (void)dragged:(UIPanGestureRecognizer *)g {
     CGPoint t = [g translationInView:self.superview];
     CGPoint c = self.center;
-    c.x += t.x;
-    c.y += t.y;
+    c.x += t.x; c.y += t.y;
     CGSize s = self.superview.bounds.size;
     c.x = MAX(self.bounds.size.width / 2 + 4, MIN(s.width - self.bounds.size.width / 2 - 4, c.x));
-    c.y = MAX(self.bounds.size.height / 2 + 50, MIN(s.height - self.bounds.size.height / 2 - 4, c.y));
+    c.y = MAX(self.bounds.size.height / 2 + 40, MIN(s.height - self.bounds.size.height / 2 - 4, c.y));
     self.center = c;
     [g setTranslation:CGPointZero inView:self.superview];
 }
 
-- (void)tick {
-    if (!self.window) return;
+- (void)refreshStatus {
     size_t n = Esp::Snapshot().size();
     _status.text = [NSString stringWithFormat:@"%@ %zu", Esp::InGame() ? @"in-match" : @"lobby", n];
     _status.textColor = Esp::InGame() ? HexCol(0x30D158, 0.95) : HexCol(0xFF9F0A, 0.95);
@@ -355,7 +362,6 @@ static void SaveSoon(void) {
     l.font = [UIFont systemFontOfSize:10 weight:UIFontWeightBold];
     l.textColor = HexCol(0xFFFFFF, 0.38);
     [l.heightAnchor constraintEqualToConstant:24].active = YES;
-    l.textAlignment = NSTextAlignmentLeft;
     return l;
 }
 
@@ -366,27 +372,16 @@ static void SaveSoon(void) {
     }
 }
 
-- (void)tabChanged {
-    [self buildRows:(NSInteger)_seg.selectedSegmentIndex];
-}
-
-- (UILabel *)note:(NSString *)t {
-    UILabel *l = [UILabel new];
-    l.text = t;
-    l.numberOfLines = 0;
-    l.font = [UIFont systemFontOfSize:11 weight:UIFontWeightRegular];
-    l.textColor = HexCol(0xFFFFFF, 0.45);
-    return l;
-}
+- (void)tabChanged { [self buildRows:(NSInteger)_seg.selectedSegmentIndex]; }
 
 - (void)buildRows:(NSInteger)tab {
     Settings &S = Config::Get();
     [self clearStack];
 
     if (tab == 0) {
-        [_stack addArrangedSubview:[self section:@"ESP hiển thị"]];
+        [_stack addArrangedSubview:[self section:@"ESP \u0110\u1ECBnh V\u1ECB"]];
         {
-            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"Bật ESP" sub:@"tắt = không đọc bộ nhớ" on:S.master];
+            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"B\u1EADt ESP trong tr\u1EADn" sub:@"T\u1EF1 \u1EA9n ngo\u00E0i s\u1EA3nh" on:S.master];
             r.onChange = ^(BOOL v) { Config::Get().master = v; SaveSoon(); };
             [_stack addArrangedSubview:r];
         }
@@ -396,87 +391,40 @@ static void SaveSoon(void) {
             [_stack addArrangedSubview:r];
         }
         {
-            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"Tên + Khoảng cách" sub:@"" on:S.name];
+            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"T\u00EAn + Kho\u1EA3ng c\u00E1ch" sub:@"" on:S.name];
             r.onChange = ^(BOOL v) { Config::Get().name = v; Config::Get().dist = v; SaveSoon(); };
             [_stack addArrangedSubview:r];
         }
         {
-            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"Thanh máu" sub:@"" on:S.hp];
+            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"Thanh m\u00E1u" sub:@"" on:S.hp];
             r.onChange = ^(BOOL v) { Config::Get().hp = v; SaveSoon(); };
             [_stack addArrangedSubview:r];
         }
         {
-            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"Đường chỉ hướng" sub:@"" on:S.line];
+            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"\u0110\u01B0\u1EDDng ch\u1EC9 h\u01B0\u1EDBng" sub:@"" on:S.line];
             r.onChange = ^(BOOL v) { Config::Get().line = v; SaveSoon(); };
             [_stack addArrangedSubview:r];
         }
         {
-            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"Vòng FOV" sub:@"" on:S.fov];
-            r.onChange = ^(BOOL v) { Config::Get().fov = v; SaveSoon(); };
-            [_stack addArrangedSubview:r];
-        }
-
-        [_stack addArrangedSubview:[self section:@"Đối tượng"]];
-        {
-            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"Hiện Bot" sub:@"AI trong trận" on:S.bot];
+            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"Hi\u1EC7n Bot" sub:@"" on:S.bot];
             r.onChange = ^(BOOL v) { Config::Get().bot = v; SaveSoon(); };
             [_stack addArrangedSubview:r];
         }
         {
-            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"Hiện đồng đội" sub:@"màu xanh lá" on:S.team];
+            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"Hi\u1EC7n \u0111\u1ED3ng \u0111\u1ED9i" sub:@"" on:S.team];
             r.onChange = ^(BOOL v) { Config::Get().team = v; SaveSoon(); };
             [_stack addArrangedSubview:r];
         }
         {
-            MWSliderRow *r = [[MWSliderRow alloc] initWithTitle:@"Tầm xa (m)" min:30 max:800 value:S.maxDist
+            MWSliderRow *r = [[MWSliderRow alloc] initWithTitle:@"T\u1EA7m xa (m)" min:30 max:800 value:S.maxDist
                                                             fmt:^NSString *(double v) { return [NSString stringWithFormat:@"%.0f", v]; }];
             r.onChange = ^(double v) { Config::Get().maxDist = (float)v; SaveSoon(); };
             [_stack addArrangedSubview:r];
         }
-    } else if (tab == 1) {
-        [_stack addArrangedSubview:[self section:@"Aimbot"]];
-        [_stack addArrangedSubview:[self note:@"Bản này chỉ có ESP. Aimbot mình dựng sau khi bạn chốt: khóa tâm / kéo nhẹ / vùng đầu, và mức giật (snap) để không lộ."]];
-        [_stack addArrangedSubview:[self section:@"Vùng FOV"]];
-        {
-            MWSliderRow *r = [[MWSliderRow alloc] initWithTitle:@"Bán kính FOV" min:80 max:600 value:S.fovRadius
-                                                            fmt:^NSString *(double v) { return [NSString stringWithFormat:@"%.0f", v]; }];
-            r.onChange = ^(double v) { Config::Get().fovRadius = (float)v; SaveSoon(); };
-            [_stack addArrangedSubview:r];
-        }
-        {
-            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"Vẽ vòng FOV" sub:@"chỉ để canh, không bắn" on:S.fov];
-            r.onChange = ^(BOOL v) { Config::Get().fov = v; SaveSoon(); };
-            [_stack addArrangedSubview:r];
-        }
     } else {
-        [_stack addArrangedSubview:[self section:@"Hiển thị"]];
+        [_stack addArrangedSubview:[self section:@"B\u1EA3o V\u1EC7 & \u1EA8n M\u00ECnh"]];
         {
-            MWSliderRow *r = [[MWSliderRow alloc] initWithTitle:@"Cỡ chữ" min:8 max:20 value:S.fontSize
-                                                            fmt:^NSString *(double v) { return [NSString stringWithFormat:@"%.1f", v]; }];
-            r.onChange = ^(double v) { Config::Get().fontSize = (float)v; SaveSoon(); };
-            [_stack addArrangedSubview:r];
-        }
-        {
-            MWSliderRow *r = [[MWSliderRow alloc] initWithTitle:@"Độ dày khung" min:0.5 max:4 value:S.thick
-                                                            fmt:^NSString *(double v) { return [NSString stringWithFormat:@"%.1f", v]; }];
-            r.onChange = ^(double v) { Config::Get().thick = (float)v; SaveSoon(); };
-            [_stack addArrangedSubview:r];
-        }
-        {
-            MWSliderRow *r = [[MWSliderRow alloc] initWithTitle:@"Chiều cao đầu" min:-0.3 max:0.6 value:S.headOffset
-                                                            fmt:^NSString *(double v) { return [NSString stringWithFormat:@"%+.2f", v]; }];
-            r.onChange = ^(double v) { Config::Get().headOffset = (float)v; SaveSoon(); };
-            [_stack addArrangedSubview:r];
-        }
-
-        [_stack addArrangedSubview:[self section:@"Stealth"]];
-        {
-            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"Nhịp quét ngẫu nhiên" sub:@"chống fingerprint timing" on:S.randomTiming];
-            r.onChange = ^(BOOL v) { Config::Get().randomTiming = v; SaveSoon(); };
-            [_stack addArrangedSubview:r];
-        }
-        {
-            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"Chặn chụp/quay màn hình" sub:@"ẩn overlay khi record" on:S.screenShield];
+            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"Ch\u1EB7n ch\u1EE5p/quay m\u00E0n h\u00ECnh" sub:@"\u1EA8n overlay khi record" on:S.screenShield];
             r.onChange = ^(BOOL v) {
                 Config::Get().screenShield = v;
                 Stealth::ApplyScreenShield(v);
@@ -485,8 +433,20 @@ static void SaveSoon(void) {
             [_stack addArrangedSubview:r];
         }
         {
-            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"Panic (3 ngón giữ 1.2s)" sub:@"ẩn toàn bộ ngay lập tức" on:S.panicTriple];
+            MWSwitchRow *r = [[MWSwitchRow alloc] initWithTitle:@"Panic (3 ng\u00F3n gi\u1EEF 1s)" sub:@"\u1EA8n s\u1EA1ch ngay l\u1EADp t\u1EE9c" on:S.panicTriple];
             r.onChange = ^(BOOL v) { Config::Get().panicTriple = v; SaveSoon(); };
+            [_stack addArrangedSubview:r];
+        }
+        {
+            MWSliderRow *r = [[MWSliderRow alloc] initWithTitle:@"C\u1EE1 ch\u1EEF" min:8 max:20 value:S.fontSize
+                                                            fmt:^NSString *(double v) { return [NSString stringWithFormat:@"%.1f", v]; }];
+            r.onChange = ^(double v) { Config::Get().fontSize = (float)v; SaveSoon(); };
+            [_stack addArrangedSubview:r];
+        }
+        {
+            MWSliderRow *r = [[MWSliderRow alloc] initWithTitle:@"\u0110\u1ED9 d\u00E0y khung" min:0.5 max:4 value:S.thick
+                                                            fmt:^NSString *(double v) { return [NSString stringWithFormat:@"%.1f", v]; }];
+            r.onChange = ^(double v) { Config::Get().thick = (float)v; SaveSoon(); };
             [_stack addArrangedSubview:r];
         }
     }
@@ -494,14 +454,43 @@ static void SaveSoon(void) {
 
 @end
 
-// ------------------------------------------------------------------ state
+@interface MWGestureHub : NSObject
++ (instancetype)shared;
+- (void)onDoubleTwoFinger:(UITapGestureRecognizer *)g;
+- (void)onSyncTimer:(NSTimer *)t;
+@end
+
 namespace {
 MWFab   *g_fab = nil;
 MWPanel *g_panel = nil;
 UIView  *g_host = nil;
 bool     g_installed = false;
-CGPoint  g_panelCenter;
 }
+
+@implementation MWGestureHub
++ (instancetype)shared {
+    static MWGestureHub *s = nil;
+    if (!s) s = [MWGestureHub new];
+    return s;
+}
+- (void)onDoubleTwoFinger:(UITapGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateEnded) return;
+    if (!Esp::InMatch()) return;
+    QuickToggleAllESP();
+    if (g_fab) [g_fab syncState];
+}
+- (void)onSyncTimer:(NSTimer *)t {
+    (void)t;
+    if (g_fab) [g_fab syncState];
+    if (g_panel && !g_panel.hidden) {
+        if (!Esp::InMatch()) {
+            g_panel.hidden = YES;
+        } else {
+            [g_panel refreshStatus];
+        }
+    }
+}
+@end
 
 namespace Menu {
 
@@ -513,27 +502,36 @@ void Install(UIView *host) {
     CGSize s = host.bounds.size;
     Settings &S = Config::Get();
 
-    // FAB
-    g_fab = [[MWFab alloc] initWithFrame:CGRectMake(s.width - 76, s.height * 0.42, 58, 58)];
-    g_fab.onTap = ^{ Menu::Toggle(); };
-    g_fab.hidden = S.hideFab;
+    // Mac dinh tat ESP khi moi mo game; chi bat khi vao tran
+    S.master = false;
+
+    g_fab = [[MWFab alloc] initWithFrame:CGRectMake(s.width - 36, s.height * 0.45, 28, 28)];
+    g_fab.hidden = YES;
+    g_fab.onTap = ^{ QuickToggleAllESP(); };
+    g_fab.onHold = ^{ if (Esp::InMatch()) Menu::Toggle(); };
     [host addSubview:g_fab];
 
-    // panel
-    CGFloat pw = MIN(330.f, s.width - 36.f);
-    CGFloat ph = MIN(520.f, s.height - 120.f);
+    CGFloat pw = MIN(310.f, s.width - 36.f);
+    CGFloat ph = MIN(440.f, s.height - 120.f);
     g_panel = [[MWPanel alloc] initWithFrame:CGRectMake((s.width - pw) / 2, (s.height - ph) / 2, pw, ph)];
-    g_panel.hidden = true;
+    g_panel.hidden = YES;
     [host addSubview:g_panel];
-    g_panelCenter = g_panel.center;
-    if (S.menuX > 0 && S.menuY > 0) {
-        CGPoint c = CGPointMake(S.menuX, S.menuY);
-        c.x = MAX(pw / 2 + 8, MIN(s.width - pw / 2 - 8, c.x));
-        c.y = MAX(ph / 2 + 60, MIN(s.height - ph / 2 - 8, c.y));
-        g_panel.center = c;
-    }
 
-    Stealth::ApplyScreenShield(S.screenShield);
+    UITapGestureRecognizer *dt2 = [[UITapGestureRecognizer alloc] initWithTarget:[MWGestureHub shared]
+                                                                          action:@selector(onDoubleTwoFinger:)];
+    dt2.numberOfTouchesRequired = 2;
+    dt2.numberOfTapsRequired = 2;
+    dt2.cancelsTouchesInView = NO;
+    [host addGestureRecognizer:dt2];
+
+    NSTimer *sync = [NSTimer scheduledTimerWithTimeInterval:0.6
+                                                     target:[MWGestureHub shared]
+                                                   selector:@selector(onSyncTimer:)
+                                                   userInfo:nil
+                                                    repeats:YES];
+    [NSRunLoop.mainRunLoop addTimer:sync forMode:NSRunLoopCommonModes];
+
+    Stealth::ApplyScreenShield(true);
     Stealth::InstallPanic(host);
 }
 
@@ -542,10 +540,7 @@ void Show(bool on) {
         if (!g_panel) return;
         g_panel.hidden = !on;
         Config::Get().menuVisible = on;
-        if (!on) {
-            Config::Get().menuX = g_panel.center.x;
-            Config::Get().menuY = g_panel.center.y;
-        }
+        if (on) [g_panel refreshStatus];
     });
 }
 
@@ -560,9 +555,9 @@ bool Visible() { return g_panel && !g_panel.hidden; }
 
 bool HitTest(UIWindow *win, CGPoint p) {
     if (!g_installed) return false;
-    if (g_fab && !Config::Get().hideFab && CGRectContainsPoint(g_fab.frame, p)) return true;
+    if (g_fab && !g_fab.hidden && CGRectContainsPoint(g_fab.frame, p)) return true;
     if (g_panel && !g_panel.hidden && CGRectContainsPoint(g_panel.frame, p)) return true;
     return false;
 }
 
-} // namespace Menu
+}  // namespace Menu
