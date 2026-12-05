@@ -1,0 +1,9 @@
+Package: com.mwre.esp
+Name: MWRE ESP
+Version: 1.0.74-1
+Architecture: iphoneos-arm64
+Description: ESP overlay cho MiniWorldRoyale (danh cho ban quyen / kiem thu noi bo)
+Maintainer: you
+Author: you
+Section: Tweaks
+Depends: mobilesubstrate

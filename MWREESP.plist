@@ -1,0 +1,14 @@
+{
+    Filter = (
+        {
+            Bundles = (
+                "com.mini.world.royale"
+            );
+        },
+        {
+            Executables = (
+                "MiniWorldRoyale"
+            );
+        }
+    );
+}
