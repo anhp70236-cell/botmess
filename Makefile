@@ -15,8 +15,7 @@ src/esp.mm \
 src/overlay.mm \
 src/menu.mm \
 src/config.mm \
-src/stealth.mm \
-src/hook_arm64.mm
+src/stealth.mm
 
 MWREESP_CFLAGS = -fobjc-arc -std=c++17 -Iinclude -O2 -fvisibility=hidden
 MWREESP_CFLAGS += -Wno-deprecated-declarations -Wno-unused-function -Wno-unused-variable -Wno-error

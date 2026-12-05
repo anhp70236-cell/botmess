@@ -9,6 +9,7 @@
 
 static int g_phase = 0;
 static int g_attempts = 0;
+static int g_matchStable = 0;
 static BOOL g_started = NO;
 
 static void Tick(void) {
@@ -16,7 +17,7 @@ static void Tick(void) {
         g_attempts++;
         if (g_phase == 0) {
             if (!il2c::Resolve()) {
-                if (g_attempts > 120) g_phase = 9;
+                if (g_attempts > 100) g_phase = 9;
                 return;
             }
             Esp::Start();
@@ -25,17 +26,23 @@ static void Tick(void) {
         }
         if (g_phase == 1) {
             if (Esp::InMatch()) {
-                if (!Overlay::IsRunning()) Overlay::Start();
+                g_matchStable++;
+                if (g_matchStable >= 4 && !Overlay::IsRunning()) {
+                    Overlay::Start();
+                }
             } else {
-                if (Overlay::IsRunning()) Overlay::Stop();
+                g_matchStable = 0;
+                if (Overlay::IsRunning()) {
+                    Overlay::Stop();
+                }
             }
         }
     }
 }
 
 static void ScheduleTick(void) {
-    double jitter = (double)arc4random_uniform(400) / 1000.0;
-    NSTimeInterval iv = 0.75 + jitter;
+    double jitter = (double)arc4random_uniform(450) / 1000.0;
+    NSTimeInterval iv = 0.85 + jitter;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(iv * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
         Tick();
@@ -60,7 +67,7 @@ static void boot_entry(void) {
                                                        queue:[NSOperationQueue mainQueue]
                                                   usingBlock:^(NSNotification *note) {
         (void)note;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10.0 * NSEC_PER_SEC)),
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(12.0 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
             SafeLateBoot();
         });

@@ -64,9 +64,7 @@ static UIColor *C4(float r, float g, float b, float a) {
 
         CGFloat fx = e.feet.x * sx;
         CGFloat fy = e.feet.y * sy;
-        CGFloat hx = e.head.x * sx;
         CGFloat hy = e.head.y * sy;
-        (void)hx;
 
         CGFloat bh = fy - hy;
         if (bh < 10) continue;
@@ -148,63 +146,59 @@ static UIColor *C4(float r, float g, float b, float a) {
 }
 @end
 
-@interface GADDisplayContainer : UIWindow
-@end
-
-@implementation GADDisplayContainer
-- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    UIView *v = [super hitTest:point withEvent:event];
-    if (v == self || v == self.rootViewController.view) return nil;
-    return v;
-}
-- (BOOL)canBecomeKeyWindow { return NO; }
-@end
-
-static GADDisplayContainer *g_win = nil;
 static GADHostContainer *g_container = nil;
 static MTKRenderCanvas *g_draw = nil;
 static CADisplayLink *g_link = nil;
 static BOOL g_interactive = NO;
 static BOOL g_hidden = NO;
 
+static UIView *FindHostParent(void) {
+    UIWindow *target = nil;
+    if (@available(iOS 13.0, *)) {
+        for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
+            if (![s isKindOfClass:UIWindowScene.class]) continue;
+            UIWindowScene *ws = (UIWindowScene *)s;
+            if (ws.activationState != UISceneActivationStateForegroundActive) continue;
+            for (UIWindow *w in ws.windows) {
+                if (!w.isHidden && w.windowLevel == UIWindowLevelNormal) {
+                    target = w;
+                    if (w.isKeyWindow) break;
+                }
+            }
+            if (target) break;
+        }
+    } else {
+        for (UIWindow *w in UIApplication.sharedApplication.windows) {
+            if (!w.isHidden && w.windowLevel == UIWindowLevelNormal) {
+                target = w;
+                if (w.isKeyWindow) break;
+            }
+        }
+    }
+    if (!target) return nil;
+    return target.rootViewController ? target.rootViewController.view : target;
+}
+
 namespace Overlay {
 
 void Start() {
-    if (g_win) { g_win.hidden = g_hidden; return; }
+    if (g_container && g_container.superview) {
+        g_container.hidden = g_hidden;
+        return;
+    }
     if (!NSThread.isMainThread) {
         dispatch_async(dispatch_get_main_queue(), ^{ Start(); });
         return;
     }
 
-    CGRect frame = UIScreen.mainScreen.bounds;
-    if (@available(iOS 13.0, *)) {
-        UIWindowScene *scene = nil;
-        for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
-            if (![s isKindOfClass:UIWindowScene.class]) continue;
-            UIWindowScene *ws = (UIWindowScene *)s;
-            if (!scene) scene = ws;
-            if (ws.activationState == UISceneActivationStateForegroundActive) { scene = ws; break; }
-        }
-        if (!scene) return;
-        frame = scene.coordinateSpace.bounds;
-        if (CGRectIsEmpty(frame)) frame = UIScreen.mainScreen.bounds;
-        g_win = [[GADDisplayContainer alloc] initWithWindowScene:scene];
-    } else {
-        g_win = [[GADDisplayContainer alloc] initWithFrame:frame];
-    }
+    UIView *parent = FindHostParent();
+    if (!parent || CGRectIsEmpty(parent.bounds)) return;
 
-    g_win.frame = frame;
-    g_win.windowLevel = UIWindowLevelNormal + 1;
-    g_win.backgroundColor = UIColor.clearColor;
-    g_win.opaque = NO;
-    g_win.hidden = NO;
-    g_win.rootViewController = [UIViewController new];
-    g_win.rootViewController.view.backgroundColor = UIColor.clearColor;
-
-    g_container = [[GADHostContainer alloc] initWithFrame:g_win.bounds];
+    g_container = [[GADHostContainer alloc] initWithFrame:parent.bounds];
     g_container.backgroundColor = UIColor.clearColor;
     g_container.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    [g_win.rootViewController.view addSubview:g_container];
+    g_container.hidden = g_hidden;
+    [parent addSubview:g_container];
 
     g_draw = [[MTKRenderCanvas alloc] initWithFrame:g_container.bounds];
     g_draw.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -212,8 +206,6 @@ void Start() {
 
     Menu::Install(g_container);
     Stealth::InstallPanic(g_container);
-
-    if (Config::Get().screenShield) Stealth::ApplyScreenShield(true);
 
     if (!g_link) {
         g_link = [CADisplayLink displayLinkWithTarget:[CADisplayObserver shared]
@@ -228,18 +220,17 @@ void Stop() {
         [g_link invalidate];
         g_link = nil;
     }
-    if (g_win) {
-        g_win.hidden = YES;
-        g_win = nil;
+    if (g_container) {
+        [g_container removeFromSuperview];
+        g_container = nil;
     }
-    g_container = nil;
     g_draw = nil;
 }
 
 UIView *RootView() { return g_container; }
 void SetInteractive(bool on) { g_interactive = on; }
-void SetHidden(bool h) { g_hidden = h; if (g_win) g_win.hidden = h; }
-bool IsRunning() { return g_win != nil; }
+void SetHidden(bool h) { g_hidden = h; if (g_container) g_container.hidden = h; }
+bool IsRunning() { return g_container != nil && g_container.superview != nil; }
 void Redraw() { [g_draw setNeedsDisplay]; }
 
 }  // namespace Overlay

@@ -10,6 +10,28 @@
 #include "mwre/il2cpp.h"
 #include "mwre/safe_mem.h"
 
+namespace {
+template <size_t N>
+struct XorStr {
+    char buf[N];
+    constexpr XorStr(const char (&s)[N], uint8_t k) : buf{} {
+        for (size_t i = 0; i < N; i++) buf[i] = (char)(s[i] ^ (uint8_t)(k + i * 7));
+    }
+};
+
+template <size_t N>
+static inline std::string Dec(const XorStr<N> &x, uint8_t k) {
+    std::string s(N - 1, '\0');
+    for (size_t i = 0; i < N - 1; i++) s[i] = (char)(x.buf[i] ^ (uint8_t)(k + i * 7));
+    return s;
+}
+}
+
+#define XS(str, key) ([]() -> std::string { \
+    static constexpr auto enc = XorStr<sizeof(str)>(str, key); \
+    return Dec(enc, key); \
+}())
+
 namespace Esp {
 
 struct Rt {
@@ -51,17 +73,17 @@ static int g_vw = 0, g_vh = 0;
 static std::mutex g_mtx;
 static std::vector<Ent> g_ents;
 
-static void *FindClass(const char *name, std::initializer_list<const char *> nss) {
-    for (const char *ns : nss) {
-        void *k = il2c::Class(ns, name);
+static void *FindClass(const std::string &name, std::initializer_list<std::string> nss) {
+    for (const auto &ns : nss) {
+        void *k = il2c::Class(ns.c_str(), name.c_str());
         if (k) return k;
     }
     return nullptr;
 }
 
 template <typename T>
-static T fn(void *klass, const char *name, int argc) {
-    return (T)il2c::Method(klass, name, argc);
+static T fn(void *klass, const std::string &name, int argc) {
+    return (T)il2c::Method(klass, name.c_str(), argc);
 }
 
 static bool IsValidUnityObj(void *p) {
@@ -77,40 +99,46 @@ static bool Setup() {
     if (R.ok) return true;
     if (!il2c::ApiOk()) return false;
 
-    R.camK = il2c::Class("UnityEngine", "Camera");
-    R.trK = il2c::Class("UnityEngine", "Transform");
-    R.compK = il2c::Class("UnityEngine", "Component");
-    R.objK = il2c::Class("UnityEngine", "Object");
-    R.plK = FindClass("NetPlayer", {"WildWest.NetControllers", "WildWest", ""});
-    R.dmgK = FindClass("DamageableBase", {"", "WildWest.NetControllers", "WildWest", "WildWest.Damage"});
+    std::string ue = XS("UnityEngine", 0x31);
+    R.camK  = il2c::Class(ue.c_str(), XS("Camera", 0x42).c_str());
+    R.trK   = il2c::Class(ue.c_str(), XS("Transform", 0x53).c_str());
+    R.compK = il2c::Class(ue.c_str(), XS("Component", 0x64).c_str());
+    R.objK  = il2c::Class(ue.c_str(), XS("Object", 0x75).c_str());
+
+    std::string ns1 = XS("WildWest.NetControllers", 0x29);
+    std::string ns2 = XS("WildWest", 0x3A);
+    std::string ns3 = XS("WildWest.Damage", 0x4B);
+
+    R.plK  = FindClass(XS("NetPlayer", 0x5C), {ns1, ns2, ""});
+    R.dmgK = FindClass(XS("DamageableBase", 0x6D), {"", ns1, ns2, ns3});
 
     if (!R.camK || !R.trK || !R.compK || !R.objK || !R.plK) return false;
 
-    R.camMain = fn<void *(*)()>(R.camK, "get_main", 0);
-    if (!R.camMain) R.camMain = fn<void *(*)()>(R.camK, "get_current", 0);
-    R.w2s = fn<Vec3 (*)(void *, Vec3)>(R.camK, "WorldToScreenPoint", 1);
-    R.pixelW = fn<int (*)(void *)>(R.camK, "get_pixelWidth", 0);
-    R.pixelH = fn<int (*)(void *)>(R.camK, "get_pixelHeight", 0);
+    R.camMain = fn<void *(*)()>(R.camK, XS("get_main", 0x17), 0);
+    if (!R.camMain) R.camMain = fn<void *(*)()>(R.camK, XS("get_current", 0x28), 0);
+    R.w2s    = fn<Vec3 (*)(void *, Vec3)>(R.camK, XS("WorldToScreenPoint", 0x39), 1);
+    R.pixelW = fn<int (*)(void *)>(R.camK, XS("get_pixelWidth", 0x4A), 0);
+    R.pixelH = fn<int (*)(void *)>(R.camK, XS("get_pixelHeight", 0x5B), 0);
 
-    R.getTr = fn<void *(*)(void *)>(R.compK, "get_transform", 0);
-    R.getComp = fn<void *(*)(void *, void *)>(R.compK, "GetComponent", 1);
-    R.getCompChild = fn<void *(*)(void *, void *, bool)>(R.compK, "GetComponentInChildren", 2);
-    R.getPos = fn<Vec3 (*)(void *)>(R.trK, "get_position", 0);
-    R.findObj = fn<void *(*)(void *)>(R.objK, "FindObjectsOfType", 1);
+    R.getTr        = fn<void *(*)(void *)>(R.compK, XS("get_transform", 0x6C), 0);
+    R.getComp      = fn<void *(*)(void *, void *)>(R.compK, XS("GetComponent", 0x7D), 1);
+    R.getCompChild = fn<void *(*)(void *, void *, bool)>(R.compK, XS("GetComponentInChildren", 0x8E), 2);
+    R.getPos       = fn<Vec3 (*)(void *)>(R.trK, XS("get_position", 0x9F), 0);
+    R.findObj      = fn<void *(*)(void *)>(R.objK, XS("FindObjectsOfType", 0xA1), 1);
 
-    R.getName = fn<void *(*)(void *)>(R.plK, "GetPlayerName", 0);
-    R.getTeam = fn<void *(*)(void *)>(R.plK, "GetTeamId", 0);
-    R.isAi = fn<bool (*)(void *)>(R.plK, "IsAiPlayer", 0);
-    R.isOwner = fn<bool (*)(void *)>(R.plK, "IsNetPlayerOwner", 0);
+    R.getName = fn<void *(*)(void *)>(R.plK, XS("GetPlayerName", 0xB2), 0);
+    R.getTeam = fn<void *(*)(void *)>(R.plK, XS("GetTeamId", 0xC3), 0);
+    R.isAi    = fn<bool (*)(void *)>(R.plK, XS("IsAiPlayer", 0xD4), 0);
+    R.isOwner = fn<bool (*)(void *)>(R.plK, XS("IsNetPlayerOwner", 0xE5), 0);
 
     if (R.dmgK) {
-        R.isDead = fn<bool (*)(void *)>(R.dmgK, "CheckIsDead", 0);
-        R.fHp = il2c::FieldOffset(R.dmgK, "Health");
-        R.fMaxHp = il2c::FieldOffset(R.dmgK, "_initHealth");
+        R.isDead = fn<bool (*)(void *)>(R.dmgK, XS("CheckIsDead", 0xF6), 0);
+        R.fHp    = il2c::FieldOffset(R.dmgK, XS("Health", 0x19).c_str());
+        R.fMaxHp = il2c::FieldOffset(R.dmgK, XS("_initHealth", 0x2A).c_str());
         if (R.fHp == (size_t)-1) R.fHp = 0x8C;
         if (R.fMaxHp == (size_t)-1) R.fMaxHp = 0x90;
     }
-    R.fTransform = il2c::FieldOffset(R.plK, "<mTransform>k__BackingField");
+    R.fTransform = il2c::FieldOffset(R.plK, XS("<mTransform>k__BackingField", 0x3B).c_str());
     if (R.fTransform == (size_t)-1) R.fTransform = 0x30;
 
     R.ok = R.camMain && R.w2s && R.findObj && R.getTr && R.getPos;
@@ -281,8 +309,8 @@ static void ScheduleNext() {
     if (!g_running) return;
     Settings &S = Config::Get();
     bool active = S.master && InMatch();
-    double base = active ? 0.14 : 1.60;
-    double jitter = (double)arc4random_uniform(active ? 1200 : 14000) / 10000.0;
+    double base = active ? 0.18 : 2.10;
+    double jitter = (double)arc4random_uniform(active ? 1600 : 12000) / 10000.0;
     NSTimeInterval iv = base + jitter;
     g_timer = [NSTimer scheduledTimerWithTimeInterval:iv
                                                target:g_driver

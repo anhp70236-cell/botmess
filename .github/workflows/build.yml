@@ -49,8 +49,8 @@ jobs:
           lipo -info out/MWREESP.dylib
           otool -L out/MWREESP.dylib
           if otool -L out/MWREESP.dylib | grep -qi CydiaSubstrate; then echo "ERROR: Still linked to Substrate"; exit 1; fi
-          strip -x out/MWREESP.dylib
-          install_name_tool -id @executable_path/Frameworks/UnityNativeAudio.dylib out/MWREESP.dylib
+          strip -x -S out/MWREESP.dylib
+          install_name_tool -id @executable_path/Frameworks/libswiftCoreAudio.dylib out/MWREESP.dylib
           ldid -S out/MWREESP.dylib
 
       - uses: actions/upload-artifact@v4

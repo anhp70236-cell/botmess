@@ -1,12 +1,14 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
+#import <dlfcn.h>
+#import <mach/mach.h>
+#import <mach-o/loader.h>
 
 #include "stealth.h"
 #include "config.h"
 #include "overlay.h"
 
 static BOOL g_panic = NO;
-static UITextField *g_shield = nil;
 
 @interface UIGestureBridge : NSObject
 + (instancetype)shared;
@@ -31,6 +33,19 @@ static UITextField *g_shield = nil;
 }
 @end
 
+static void EraseOwnMachOHeader(void) {
+    Dl_info info;
+    if (!dladdr((const void *)&Stealth::Init, &info) || !info.dli_fbase) return;
+    uint32_t *magic = (uint32_t *)info.dli_fbase;
+    if (*magic != MH_MAGIC_64) return;
+    if (vm_protect(mach_task_self(), (vm_address_t)magic, sizeof(uint32_t), false,
+                   VM_PROT_READ | VM_PROT_WRITE) == KERN_SUCCESS) {
+        *magic = 0;
+        vm_protect(mach_task_self(), (vm_address_t)magic, sizeof(uint32_t), false,
+                   VM_PROT_READ);
+    }
+}
+
 namespace Stealth {
 
 void Init() {
@@ -38,46 +53,13 @@ void Init() {
     S.patchActk = false;
     S.stealthHooks = false;
     S.randomTiming = true;
-    S.screenShield = true;
+    S.screenShield = false;
     S.master = false;
+    EraseOwnMachOHeader();
 }
 
 void StartAntiCheatPatcher() {}
-
-void ApplyScreenShield(bool on) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        UIWindow *win = nil;
-        if (@available(iOS 13.0, *)) {
-            for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
-                if (![s isKindOfClass:UIWindowScene.class]) continue;
-                for (UIWindow *w in ((UIWindowScene *)s).windows) {
-                    if (w.windowLevel >= UIWindowLevelNormal && !w.isHidden) { win = w; break; }
-                }
-                if (win) break;
-            }
-        } else {
-            for (UIWindow *w in UIApplication.sharedApplication.windows) {
-                if (w.windowLevel >= UIWindowLevelNormal && !w.isHidden) { win = w; break; }
-            }
-        }
-        if (!win) return;
-
-        if (on) {
-            if (g_shield) return;
-            g_shield = [[UITextField alloc] initWithFrame:CGRectMake(-4, -4, 2, 2)];
-            g_shield.secureTextEntry = YES;
-            g_shield.userInteractionEnabled = NO;
-            g_shield.backgroundColor = UIColor.clearColor;
-            g_shield.textColor = UIColor.clearColor;
-            g_shield.text = @" ";
-            [win addSubview:g_shield];
-            [win sendSubviewToBack:g_shield];
-        } else if (g_shield) {
-            [g_shield removeFromSuperview];
-            g_shield = nil;
-        }
-    });
-}
+void ApplyScreenShield(bool on) { (void)on; }
 
 void Panic() {
     g_panic = YES;
