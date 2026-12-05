@@ -6,7 +6,7 @@ INSTALL_TARGET_PROCESSES = MiniWorldRoyale
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = MWREESP
+LIBRARY_NAME = MWREESP
 
 MWREESP_FILES = \
 	src/main.mm \
@@ -25,7 +25,7 @@ MWREESP_LDFLAGS = -undefined dynamic_lookup
 
 MWREESP_USE_SUBSTRATE = 0
 ADDITIONAL_CFLAGS += -Wno-error -Wno-unused-variable
-include $(THEOS_MAKE_PATH)/tweak.mk
+include $(THEOS_MAKE_PATH)/library.mk
 
 # --- build nhanh cho sideload (dylib tran, khong deb) ---
 after-stage::
