@@ -28,3 +28,5 @@ include $(THEOS_MAKE_PATH)/tweak.mk
 # --- build nhanh cho sideload (dylib tran, khong deb) ---
 after-stage::
 	@echo "→ deb: .theos/_/Library/MobileSubstrate/DynamicLibraries/MWREESP.dylib"
+
+ADDITIONAL_CFLAGS += -Wno-error -Wno-unused-variable -Wno-error=unused-variable
