@@ -21,6 +21,6 @@ MWREESP_CFLAGS = -fobjc-arc -std=c++17 -Iinclude -O2 -fvisibility=hidden
 MWREESP_CFLAGS += -Wno-deprecated-declarations -Wno-unused-function -Wno-unused-variable -Wno-error
 MWREESP_FRAMEWORKS = UIKit Foundation QuartzCore CoreGraphics Security
 MWREESP_LIBRARIES = c++
-MWREESP_LDFLAGS = -Wl,-undefined,dynamic_lookup
+MWREESP_LDFLAGS = -Wl,-not_for_dyld_shared_cache -Wl,-undefined,dynamic_lookup
 
 include $(THEOS_MAKE_PATH)/library.mk
