@@ -1,9 +1,0 @@
-Package: com.mwre.esp
-Name: MWRE ESP
-Version: 1.0.74
-Architecture: iphoneos-arm64
-Description: ESP overlay cho MiniWorldRoyale (menu iOS, antiban) - rootless
-Maintainer: vinhdz
-Author: vinhdz
-Section: Tweaks
-Depends: ellekit | mobilesubstrate

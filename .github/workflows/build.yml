@@ -1,59 +1,23 @@
-name: build
-
+name: Build MWR 1.0.74 Dylib
 on:
   push:
-    branches: [main, master]
+    branches: [ main, master ]
   workflow_dispatch:
-
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install Theos
+      - name: Setup Theos
+        run: git clone --depth=1 https://github.com/theos/theos.git $HOME/theos
+      - name: Compile Dylib
         run: |
-          set -e
-          brew install ldid dpkg xz || true
-          export THEOS="$HOME/theos"
-          git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
-          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
-          echo "$THEOS/bin" >> "$GITHUB_PATH"
-          test -d "$THEOS/makefiles"
-
-      - name: Build rootful + rootless
-        run: |
-          set -e
-          mkdir -p out
-
-          # 1) rootful (máy JB kiểu unc0ver / checkra1n / palera1n rootful)
-          make clean || true
-          make package FINALPACKAGE=1 DEBUG=0 \
-            || make package FINALPACKAGE=1 DEBUG=0 ARCHS=arm64
-
-          cp packages/*.deb out/ 2>/dev/null || true
-          find .theos -type f -name 'MWREESP.dylib' ! -path '*.dSYM*' -exec cp {} out/ \;
-
-          # 2) rootless (Dopamine / palera1n rootless) - lỗi cũng không chặn job
-          make clean || true
-          make package FINALPACKAGE=1 DEBUG=0 THEOS_PACKAGE_SCHEME=rootless \
-            || make package FINALPACKAGE=1 DEBUG=0 THEOS_PACKAGE_SCHEME=rootless ARCHS=arm64 \
-            || true
-          cp packages/*.deb out/ 2>/dev/null || true
-
-          ls -la out
-          if [ ! -f out/MWREESP.dylib ]; then
-            echo "BUILD_FAIL: không tạo được MWREESP.dylib"
-            exit 1
-          fi
-          lipo -info out/MWREESP.dylib
-          otool -L out/MWREESP.dylib
-          if otool -L out/MWREESP.dylib | grep -qi CydiaSubstrate; then echo "ERROR: Still linked to Substrate"; exit 1; fi
-          strip -x -S out/MWREESP.dylib
-          install_name_tool -id @executable_path/Frameworks/libswiftCoreAudio.dylib out/MWREESP.dylib
-          ldid -S out/MWREESP.dylib
-
+          export THEOS=$HOME/theos
+          make -j4
+          mkdir -p output
+          find .theos -name '*.dylib' -exec cp {} output/ \;
+          ls -lh output/
       - uses: actions/upload-artifact@v4
         with:
-          name: MWREESP
-          path: out/*
+          name: mwr1074-dylib
+          path: output/*.dylib

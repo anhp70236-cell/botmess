@@ -1,26 +1,12 @@
 TARGET := iphone:clang:latest:12.0
 ARCHS := arm64
-
-INSTALL_TARGET_PROCESSES = MiniWorldRoyale
-
+DEBUG := 0
+FINALPACKAGE := 1
 include $(THEOS)/makefiles/common.mk
-
-LIBRARY_NAME = MWREESP
-
-MWREESP_FILES = \
-src/main.mm \
-src/safe_mem.mm \
-src/il2cpp.mm \
-src/esp.mm \
-src/overlay.mm \
-src/menu.mm \
-src/config.mm \
-src/stealth.mm
-
-MWREESP_CFLAGS = -fobjc-arc -std=c++17 -Iinclude -O2 -fvisibility=hidden
-MWREESP_CFLAGS += -Wno-deprecated-declarations -Wno-unused-function -Wno-unused-variable -Wno-error
-MWREESP_FRAMEWORKS = UIKit Foundation QuartzCore CoreGraphics Security
-MWREESP_LIBRARIES = c++
-MWREESP_LDFLAGS = -Wl,-not_for_dyld_shared_cache
-
+LIBRARY_NAME := mwr1074
+mwr1074_FILES := src/esp_view.mm src/main.mm
+mwr1074_FRAMEWORKS := UIKit Foundation QuartzCore CoreGraphics
+mwr1074_CFLAGS := -fobjc-arc -O2 -Wall -Wno-unused-function -Wno-deprecated-declarations
+mwr1074_CCFLAGS := -std=c++17 -fobjc-arc -O2 -Wall -Wno-unused-function -Wno-deprecated-declarations
+mwr1074_LDFLAGS := -Wl,-segalign,4000
 include $(THEOS_MAKE_PATH)/library.mk
