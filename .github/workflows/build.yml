@@ -47,6 +47,9 @@ jobs:
             exit 1
           fi
           lipo -info out/MWREESP.dylib
+          otool -L out/MWREESP.dylib
+          if otool -L out/MWREESP.dylib | grep -qi substrate; then echo "ERROR: Still linked to Substrate"; exit 1; fi
+          ldid -S out/MWREESP.dylib
 
       - uses: actions/upload-artifact@v4
         with:

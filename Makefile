@@ -23,6 +23,8 @@ MWREESP_CFLAGS += -Wno-deprecated-declarations -Wno-unused-function
 MWREESP_FRAMEWORKS = UIKit Foundation QuartzCore CoreGraphics
 MWREESP_LDFLAGS = -undefined dynamic_lookup
 
+MWREESP_USE_SUBSTRATE = 0
+ADDITIONAL_CFLAGS += -Wno-error -Wno-unused-variable
 include $(THEOS_MAKE_PATH)/tweak.mk
 
 # --- build nhanh cho sideload (dylib tran, khong deb) ---
