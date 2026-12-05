@@ -4,6 +4,7 @@
 #import <sys/mman.h>
 #import <string.h>
 #import <dlfcn.h>
+#import <libkern/OSCacheControl.h>
 #include "mwre/hook_arm64.h"
 
 static const uint32_t kLdrX16 = 0x58000050u;
@@ -50,7 +51,7 @@ bool PatchBytes(void* addr, const void* data, size_t len) {
         return false;
     }
     memcpy(addr, data, len);
-    __builtin___clear_cache((char*)addr, (char*)addr + len);
+    sys_icache_invalidate(addr, len);
     vm_protect(mach_task_self(), (vm_address_t)page, pages * vm_page_size,
                false, VM_PROT_READ | VM_PROT_EXECUTE);
     return true;
