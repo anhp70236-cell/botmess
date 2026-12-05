@@ -14,10 +14,8 @@ static int g_phase = 0;          // 0=cho api, 1=cho UI, 2=da chay
 static int g_attempts = 0;
 
 static BOOL AnyScene(void) {
-    for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
-        if ([s isKindOfClass:UIWindowScene.class]) return YES;
-    }
-    return NO;
+    if (@available(iOS 13.0, *)) { for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
+        if ([s isKindOfClass:UIWindowScene.class]) return YES; } return NO; } return UIApplication.sharedApplication.windows.count > 0;
 }
 
 static void Tick(void) {

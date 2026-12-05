@@ -5,6 +5,10 @@
 #import <sys/mman.h>
 #import <string.h>
 #include "mwre/hook_arm64.h"
+#import <dlfcn.h>
+#import <unistd.h>
+extern "C" int csops(pid_t pid, unsigned int ops, void *useraddr, size_t usersize);
+static bool CanPatchCode(void) { static int c = -1; if (c != -1) return c == 1; uint32_t f = 0; if (csops(getpid(), 0, &f, sizeof(f)) == 0 && (f & 0x10000000u)) { c = 1; return true; } void* p = mmap(nullptr, vm_page_size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0); if (p != MAP_FAILED && p != nullptr) { munmap(p, vm_page_size); c = 1; return true; } c = 0; return false; }
 
 static const uint32_t kLdrX16 = 0x58000050u;   // ldr x16, #8
 static const uint32_t kBrX16  = 0xD61F0200u;   // br  x16
@@ -27,7 +31,7 @@ bool IsExecutable(const void* addr) {
 }
 
 bool PatchBytes(void* addr, const void* data, size_t len) {
-    if (!addr || !data || len == 0) return false;
+    if (!addr || !data || len == 0 || !CanPatchCode()) return false;
     uintptr_t page = (uintptr_t)addr & ~(uintptr_t)(vm_page_size - 1);
     size_t span = ((uintptr_t)addr + len) - page;
     size_t pages = (span + vm_page_size - 1) / vm_page_size;
@@ -121,7 +125,7 @@ static bool Relocate(uint32_t insn, uintptr_t srcAddr, uintptr_t dstAddr, uint32
 }
 
 void* HookInstall(void* target, void* replacement) {
-    if (!target || !replacement || !IsExecutable(target)) return nullptr;
+    if (!target || !replacement || !CanPatchCode() || !IsExecutable(target)) return nullptr;
 
     uint32_t* tramp = (uint32_t*)mmap(nullptr, 4 * vm_page_size,
                                       PROT_READ | PROT_WRITE | PROT_EXEC,
@@ -150,3 +154,6 @@ void* HookInstall(void* target, void* replacement) {
     }
     return (void*)tramp;
 }
+
+extern "C" void MSHookFunction(void *symbol, void *replace, void **result) { void *orig = HookInstall(symbol, replace); if (result) *result = orig; }
+extern "C" void *MSFindSymbol(const void *image, const char *name) { (void)image; if (!name) return nullptr; return dlsym(RTLD_DEFAULT, name[0] == '_' ? name + 1 : name); }
