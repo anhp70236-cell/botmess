@@ -8,8 +8,9 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Setup Theos
+      - name: Setup Theos & ldid
         run: |
+          brew install ldid
           git clone --recursive --depth=1 https://github.com/theos/theos.git $HOME/theos
           [ -d $HOME/theos/vendor/include ] || $HOME/theos/bin/update-theos
       - name: Compile Dylib
