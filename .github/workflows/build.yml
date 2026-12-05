@@ -9,7 +9,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Setup Theos
-        run: git clone --depth=1 https://github.com/theos/theos.git $HOME/theos
+        run: |
+          git clone --recursive --depth=1 https://github.com/theos/theos.git $HOME/theos
+          [ -d $HOME/theos/vendor/include ] || $HOME/theos/bin/update-theos
       - name: Compile Dylib
         run: |
           export THEOS=$HOME/theos
