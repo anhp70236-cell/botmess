@@ -1,8 +1,0 @@
-.theos/
-packages/
-out/
-*.dylib
-*.deb
-*.ipa
-server/mwre-server
-server/data/config.json
