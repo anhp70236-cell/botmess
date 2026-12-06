@@ -2,21 +2,38 @@ name: MWRController
 options:
   bundleIdPrefix: xyz.iosmods
   deploymentTarget:
-    iOS: "15.0"
+    iOS: "17.0"
 targets:
   MWRController:
     type: application
     platform: iOS
+    deploymentTarget: "17.0"
     sources:
       - path: Sources
+        excludes:
+          - MWRBridge-Bridging-Header.h
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: xyz.iosmods.mwrcontroller
         INFOPLIST_FILE: Info.plist
         GENERATE_INFOPLIST_FILE: "NO"
         SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/MWRBridge-Bridging-Header.h
         TARGETED_DEVICE_FAMILY: "1,2"
+        ARCHS: arm64
+        LIBRARY_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(PROJECT_DIR)/RustBridge/target/aarch64-apple-ios/release"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-lmwrbridge"
         CODE_SIGNING_ALLOWED: "NO"
         CODE_SIGNING_REQUIRED: "NO"
         CODE_SIGN_IDENTITY: ""
         ENABLE_BITCODE: "NO"
+    dependencies:
+      - sdk: AVFoundation.framework
+      - sdk: Security.framework
+      - sdk: Network.framework
+      - sdk: UniformTypeIdentifiers.framework
+      - sdk: SystemConfiguration.framework

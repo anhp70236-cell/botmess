@@ -1,0 +1,15 @@
+[package]
+name = "mwrbridge"
+version = "1.0.0"
+edition = "2021"
+
+[lib]
+name = "mwrbridge"
+crate-type = ["staticlib"]
+
+[dependencies]
+plist = "1"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pemfile = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
