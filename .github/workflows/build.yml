@@ -1,0 +1,20 @@
+name: Build MWRController IPA
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Project
+        run: xcodegen generate
+      - name: Build IPA
+        run: xcodebuild -project MWRController.xcodeproj -scheme MWRController -configuration Release -sdk iphoneos -destination generic/platform=iOS -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build && mkdir -p Payload && cp -r build/Build/Products/Release-iphoneos/MWRController.app Payload/ && zip -r -9 MWRController.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MWRController-IPA
+          path: MWRController.ipa
