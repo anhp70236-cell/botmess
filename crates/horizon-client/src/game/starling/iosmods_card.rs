@@ -214,14 +214,14 @@ impl Game<'_> {
     }
 
     /// A finger on the card, before anything under it.
-    pub(super) fn iosmods_touch(&mut self, touch: &Touch) -> bool {
+    pub(super) fn iosmods_touch(&mut self, finger: &Touch) -> bool {
         if !visible() {
             return false;
         }
         let [w, h] = self.touch_size();
         let d = density(w as f32, h as f32);
-        let p = [touch.location.x as f32 / d, touch.location.y as f32 / d];
-        touch(p, touch.phase)
+        let p = [finger.location.x as f32 / d, finger.location.y as f32 / d];
+        touch(p, finger.phase)
     }
 }
 
