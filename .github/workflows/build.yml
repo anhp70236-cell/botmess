@@ -1,0 +1,55 @@
+name: Build iOS IL2CPP Dumper Dylib
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build IL2CPPDumper.dylib (arm64 iOS)
+        run: |
+          mkdir -p build
+          xcrun --sdk iphoneos clang++ \
+            -arch arm64 \
+            -miphoneos-version-min=13.0 \
+            -dynamiclib \
+            -fobjc-arc \
+            -framework Foundation \
+            -framework UIKit \
+            -lz \
+            -O2 \
+            -Wall -Wextra -Wno-unused-parameter \
+            -install_name @rpath/IL2CPPDumper.dylib \
+            -o build/IL2CPPDumper.dylib \
+            src/dumper.mm
+          codesign -f -s - build/IL2CPPDumper.dylib
+          file build/IL2CPPDumper.dylib
+          otool -L build/IL2CPPDumper.dylib
+          ls -lh build/IL2CPPDumper.dylib
+
+      - name: Upload dylib artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IL2CPPDumper-ios-arm64
+          path: build/IL2CPPDumper.dylib
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest build/IL2CPPDumper.dylib --clobber
+          else
+            gh release create latest build/IL2CPPDumper.dylib \
+              --title "IL2CPPDumper.dylib (Latest)" \
+              --notes "Universal + Petit Planet (MHY01) iOS arm64 IL2CPP Dumper dylib."
+          fi
