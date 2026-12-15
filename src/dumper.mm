@@ -10,6 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <zlib.h>
+#include <unordered_set>
+#include <vector>
 
 extern "C" kern_return_t mach_vm_read_overwrite(
     vm_map_t target_task,
@@ -49,7 +51,6 @@ static bool safe_read_cstr(uintptr_t addr, char *buf, size_t max_len) {
     uintptr_t clean = untag_ptr(addr);
     if (clean < 0x10000ULL) return false;
 
-    // Read in chunks up to max_len - 1
     size_t pos = 0;
     while (pos < max_len - 1) {
         size_t chunk = 64;
@@ -63,7 +64,6 @@ static bool safe_read_cstr(uintptr_t addr, char *buf, size_t max_len) {
             (mach_vm_address_t)tmp,
             &out_sz);
         if (kr != KERN_SUCCESS || out_sz == 0) {
-            // Try byte-by-byte for the remaining boundary
             for (size_t i = 0; i < chunk; i++) {
                 char c = 0;
                 if (!safe_read(clean + pos + i, &c, 1)) {
@@ -141,18 +141,17 @@ static bool create_zip_from_files(const char *zip_path, const char **file_paths,
         entries[i].local_header_offset = local_off;
         entries[i].method = 8; // Deflate
 
-        // Write placeholder local file header (30 bytes + name)
         write_u32(zf, 0x04034b50);
-        write_u16(zf, 20); // version needed
-        write_u16(zf, 0);  // flags
-        write_u16(zf, 8);  // deflate
-        write_u16(zf, 0);  // mod time
-        write_u16(zf, 0);  // mod date
-        write_u32(zf, 0);  // crc32 placeholder
-        write_u32(zf, 0);  // comp size placeholder
-        write_u32(zf, 0);  // uncomp size placeholder
+        write_u16(zf, 20);
+        write_u16(zf, 0);
+        write_u16(zf, 8);
+        write_u16(zf, 0);
+        write_u16(zf, 0);
+        write_u32(zf, 0);
+        write_u32(zf, 0);
+        write_u32(zf, 0);
         write_u16(zf, name_len);
-        write_u16(zf, 0);  // extra len
+        write_u16(zf, 0);
         fwrite(entry_names[i], 1, name_len, zf);
 
         z_stream zs;
@@ -309,7 +308,6 @@ typedef size_t (*fn_image_get_class_count)(void *image);
 typedef void *(*fn_image_get_class)(void *image, size_t index);
 typedef const char *(*fn_class_get_name)(void *klass);
 typedef const char *(*fn_class_get_namespace)(void *klass);
-typedef void *(*fn_class_get_parent)(void *klass);
 typedef void *(*fn_class_get_methods)(void *klass, void **iter);
 typedef void *(*fn_class_get_fields)(void *klass, void **iter);
 typedef const char *(*fn_field_get_name)(void *field);
@@ -319,12 +317,11 @@ typedef const char *(*fn_method_get_name)(void *method);
 typedef uint32_t (*fn_method_get_param_count)(void *method);
 typedef void *(*fn_method_get_param)(void *method, uint32_t index);
 typedef void *(*fn_method_get_return_type)(void *method);
-typedef uint32_t (*fn_method_get_flags)(void *method, uint32_t *iflags);
 typedef char *(*fn_type_get_name)(void *type);
 typedef void (*fn_free)(void *ptr);
 
 // Petit Planet (MHY01) Internal VM Pointers
-typedef void *(*fn_mhy_get_type_from_handle)(uint32_t handle);
+typedef void *(*fn_mhy_get_type_def)(uint32_t index);
 typedef void *(*fn_mhy_get_methods)(void *klass, void **iter);
 typedef void *(*fn_mhy_get_fields)(void *klass, void **iter);
 typedef uintptr_t (*fn_mhy_method_get_name)(void *method);
@@ -366,41 +363,64 @@ static void update_status(NSString *msg, BOOL done, NSString *zipPath) {
 }
 
 // ============================================================================
-// Petit Planet (MHY01) Self-Calibrating Dumper
+// Petit Planet (MHY01) Safe Self-Calibrating Dumper
 // ============================================================================
+
+static bool safe_get_method_name(uintptr_t method_addr, fn_mhy_method_get_name method_get_name, char *out, size_t out_sz) {
+    // First try cached name at *(method + 0x38) + 0x10 without calling into VM
+    uintptr_t cache_ptr = 0;
+    if (safe_read_val(method_addr + 0x38, cache_ptr) && cache_ptr > 0x10000ULL) {
+        uintptr_t name_ptr = 0;
+        if (safe_read_val(cache_ptr + 0x10, name_ptr) && name_ptr > 0x10000ULL) {
+            if (safe_read_cstr(name_ptr, out, out_sz)) return true;
+        }
+    }
+    // Verify method->klass (+0x10) and methodMetadataHandle (+0x18) before calling Method::GetName
+    uintptr_t m_klass = 0, m_meta = 0;
+    if (safe_read_val(method_addr + 0x10, m_klass) && m_klass > 0x10000ULL &&
+        safe_read_val(method_addr + 0x18, m_meta) && m_meta > 0x10000ULL) {
+        uintptr_t raw = method_get_name((void *)method_addr);
+        if (safe_read_cstr(raw, out, out_sz)) return true;
+    }
+    return false;
+}
 
 static bool dump_petit_planet(const ImageRange &img, FILE *cs_file, FILE *json_file, FILE *sum_file,
                               uint64_t &out_classes, uint64_t &out_methods, uint64_t &out_fields) {
     // Verified RVAs for com.HoYoverse.Planet v1.0.0 UnityFramework:
-    const uintptr_t RVA_TYPE_TABLE = 0x1671C1B8ULL;
-    const uintptr_t RVA_GET_TYPE_HANDLE = 0x112D7128ULL;
-    const uintptr_t RVA_GET_FIELDS = 0x113744A8ULL;
-    const uintptr_t RVA_GET_METHODS = 0x113749E8ULL;
-    const uintptr_t RVA_METHOD_GET_NAME = 0x1139632CULL;
-    const uint32_t TOTAL_TYPES = 0x810F6U; // 528,630
+    const uintptr_t RVA_TYPEDEF_TABLE   = 0x1671C1D8ULL; // s_TypeInfoTable (0xED28 = 60,712 TypeDefinitions)
+    const uintptr_t RVA_TYPE_TABLE      = 0x1671C1B8ULL; // s_TypeInfoDefinitionTable (0x810F6 = 528,630 entries)
+    const uintptr_t RVA_GET_TYPE_DEF    = 0x112D5EF0ULL; // GetTypeInfoFromTypeDefinitionIndex(uint32_t)
+    const uintptr_t RVA_GET_FIELDS      = 0x113744A8ULL; // Class::GetFields(klass, &iter)
+    const uintptr_t RVA_GET_METHODS     = 0x113749E8ULL; // Class::GetMethods(klass, &iter)
+    const uintptr_t RVA_METHOD_GET_NAME = 0x1139632CULL; // Method::GetName(method)
+    const uint32_t TOTAL_TYPEDEFS       = 0xED28U;       // 60,712
+    const uint32_t TOTAL_TYPES          = 0x810F6U;      // 528,630
 
-    fn_mhy_get_type_from_handle get_type = (fn_mhy_get_type_from_handle)(img.base + RVA_GET_TYPE_HANDLE);
+    fn_mhy_get_type_def get_type_def = (fn_mhy_get_type_def)(img.base + RVA_GET_TYPE_DEF);
     fn_mhy_get_fields get_fields = (fn_mhy_get_fields)(img.base + RVA_GET_FIELDS);
     fn_mhy_get_methods get_methods = (fn_mhy_get_methods)(img.base + RVA_GET_METHODS);
     fn_mhy_method_get_name method_get_name = (fn_mhy_method_get_name)(img.base + RVA_METHOD_GET_NAME);
 
+    uintptr_t typedef_table_ptr = 0;
     uintptr_t type_table_ptr = 0;
-    if (!safe_read_val(img.base + RVA_TYPE_TABLE, type_table_ptr) || type_table_ptr < 0x10000ULL) {
-        update_status(@"Lỗi: s_TypeInfoDefinitionTable chưa khởi tạo. Hãy vào game rồi bấm /start lại.", YES, nil);
+    if (!safe_read_val(img.base + RVA_TYPEDEF_TABLE, typedef_table_ptr) || typedef_table_ptr < 0x10000ULL) {
+        update_status(@"Lỗi: s_TypeInfoTable chưa khởi tạo. Hãy vào game rồi bấm /start lại.", YES, nil);
         return false;
     }
+    safe_read_val(img.base + RVA_TYPE_TABLE, type_table_ptr);
 
-    // Step 1: Auto-calibrate Il2CppClass (name, namespaze) and MethodInfo (methodPointer) offsets
+    // Step 1: Auto-calibrate Il2CppClass (name, namespaze) & MethodInfo (methodPointer) offsets
     int off_klass_name = -1;
     int off_klass_ns = -1;
     int off_method_ptr = -1;
     void *system_object_klass = NULL;
 
     char buf1[256];
-    for (uint32_t i = 0; i < 1000 && off_klass_name < 0; i++) {
+    for (uint32_t i = 0; i < 500 && off_klass_name < 0; i++) {
         uintptr_t klass_addr = 0;
-        if (!safe_read_val(type_table_ptr + (uintptr_t)i * 8, klass_addr) || klass_addr == 0) {
-            klass_addr = (uintptr_t)get_type(0x30000000U | i);
+        if (!safe_read_val(typedef_table_ptr + (uintptr_t)i * 8, klass_addr) || klass_addr == 0) {
+            klass_addr = (uintptr_t)get_type_def(i);
         }
         if (klass_addr < 0x10000ULL) continue;
 
@@ -421,111 +441,176 @@ static bool dump_petit_planet(const ImageRange &img, FILE *cs_file, FILE *json_f
     }
 
     if (off_klass_name < 0 || off_klass_ns < 0) {
-        update_status(@"Lỗi calibrate Il2CppClass offsets.", YES, nil);
+        update_status(@"Lỗi calibrate Il2CppClass offsets (không tìm thấy System.Object).", YES, nil);
         return false;
     }
 
     // Calibrate MethodInfo::methodPointer using System.Object methods
     if (system_object_klass) {
-        void *iter = NULL;
-        void *m = get_methods(system_object_klass, &iter);
-        while (m) {
-            for (int off = 0; off < 0x48; off += 8) {
-                uintptr_t p = 0;
-                if (safe_read_val((uintptr_t)m + off, p)) {
-                    if (p >= img.text_start && p < img.text_end) {
-                        off_method_ptr = off;
-                        break;
+        uint16_t mc = 0;
+        if (safe_read_val((uintptr_t)system_object_klass + 0x16, mc) && mc > 0) {
+            void *iter = NULL;
+            void *m = get_methods(system_object_klass, &iter);
+            while (m) {
+                for (int off = 0; off < 0x48; off += 8) {
+                    uintptr_t p = 0;
+                    if (safe_read_val((uintptr_t)m + off, p)) {
+                        if (p >= img.text_start && p < img.text_end) {
+                            off_method_ptr = off;
+                            break;
+                        }
                     }
                 }
+                if (off_method_ptr >= 0) break;
+                m = get_methods(system_object_klass, &iter);
             }
-            if (off_method_ptr >= 0) break;
-            m = get_methods(system_object_klass, &iter);
         }
     }
-    if (off_method_ptr < 0) off_method_ptr = 0; // fallback
+    if (off_method_ptr < 0) off_method_ptr = 0;
 
     fprintf(sum_file, "Mode: Petit Planet (MHY01 Stripped IL2CPP)\n");
     fprintf(sum_file, "Image: %s\n", img.name);
     fprintf(sum_file, "Base: 0x%llX | Slide: 0x%llX\n", (unsigned long long)img.base, (unsigned long long)img.slide);
+    fprintf(sum_file, "Text: 0x%llX - 0x%llX\n", (unsigned long long)img.text_start, (unsigned long long)img.text_end);
     fprintf(sum_file, "Calibrated: Class::name=+0x%X, Class::namespaze=+0x%X, Method::ptr=+0x%X\n",
             off_klass_name, off_klass_ns, off_method_ptr);
+
+    // Collect all unique Il2CppClass* pointers:
+    // 1) All 60,712 TypeDefinitions via s_TypeInfoTable + GetTypeInfoFromTypeDefinitionIndex
+    // 2) All already-populated entries in s_TypeInfoDefinitionTable (read-only)
+    // 3) Any nestedTypes recursively
+    std::unordered_set<uintptr_t> seen;
+    std::vector<uintptr_t> queue;
+    seen.reserve(80000);
+    queue.reserve(80000);
+
+    for (uint32_t i = 0; i < TOTAL_TYPEDEFS; i++) {
+        if ((i % 2000) == 0) {
+            update_status([NSString stringWithFormat:@"Bước 1/2: Nạp classes %u / %u...", i, TOTAL_TYPEDEFS], NO, nil);
+        }
+        uintptr_t klass_addr = 0;
+        if (!safe_read_val(typedef_table_ptr + (uintptr_t)i * 8, klass_addr) || klass_addr == 0) {
+            klass_addr = (uintptr_t)get_type_def(i);
+        }
+        if (klass_addr >= 0x10000ULL && seen.insert(klass_addr).second) {
+            queue.push_back(klass_addr);
+        }
+    }
+
+    if (type_table_ptr >= 0x10000ULL) {
+        for (uint32_t i = 0; i < TOTAL_TYPES; i++) {
+            uintptr_t klass_addr = 0;
+            if (safe_read_val(type_table_ptr + (uintptr_t)i * 8, klass_addr) && klass_addr >= 0x10000ULL) {
+                if (seen.insert(klass_addr).second) {
+                    queue.push_back(klass_addr);
+                }
+            }
+        }
+    }
 
     fputs("{\n  \"ScriptMethod\": [\n", json_file);
     bool first_json = true;
 
-    char cname[256], cns[256], mname[256], fname[256];
-    for (uint32_t i = 0; i < TOTAL_TYPES; i++) {
-        if ((i % 2500) == 0) {
-            update_status([NSString stringWithFormat:@"Đang quét: %u / %u classes...", i, TOTAL_TYPES], NO, nil);
+    char cname[256], cns[256], pname[256], mname[256], fname[256];
+    for (size_t idx = 0; idx < queue.size(); idx++) {
+        if ((idx % 2000) == 0) {
+            update_status([NSString stringWithFormat:@"Bước 2/2: Dump %zu / %zu classes...", idx, queue.size()], NO, nil);
         }
 
-        uintptr_t klass_addr = 0;
-        if (!safe_read_val(type_table_ptr + (uintptr_t)i * 8, klass_addr) || klass_addr == 0) {
-            klass_addr = (uintptr_t)get_type(0x30000000U | i);
-        }
-        if (klass_addr < 0x10000ULL) continue;
+        uintptr_t klass_addr = queue[idx];
 
-        uintptr_t p_name = 0, p_ns = 0;
+        // Enqueue any already-populated nestedTypes (+0x78, count +0x120)
+        uint16_t nested_count = 0;
+        uintptr_t nested_ptr = 0;
+        if (safe_read_val(klass_addr + 0x120, nested_count) && nested_count > 0 && nested_count < 4096 &&
+            safe_read_val(klass_addr + 0x78, nested_ptr) && nested_ptr >= 0x10000ULL) {
+            for (uint16_t n = 0; n < nested_count; n++) {
+                uintptr_t nk = 0;
+                if (safe_read_val(nested_ptr + (uintptr_t)n * 8, nk) && nk >= 0x10000ULL) {
+                    if (seen.insert(nk).second) {
+                        queue.push_back(nk);
+                    }
+                }
+            }
+        }
+
+        uintptr_t p_name = 0, p_ns = 0, p_parent = 0;
         safe_read_val(klass_addr + off_klass_name, p_name);
         safe_read_val(klass_addr + off_klass_ns, p_ns);
+        safe_read_val(klass_addr + 0xE0, p_parent);
+
         if (!safe_read_cstr(p_name, cname, sizeof(cname))) strcpy(cname, "<Unknown>");
         if (!safe_read_cstr(p_ns, cns, sizeof(cns))) cns[0] = '\0';
 
+        pname[0] = '\0';
+        if (p_parent >= 0x10000ULL) {
+            uintptr_t pp_name = 0;
+            if (safe_read_val(p_parent + off_klass_name, pp_name)) {
+                safe_read_cstr(pp_name, pname, sizeof(pname));
+            }
+        }
+
         out_classes++;
 
-        if (cns[0] != '\0') {
-            fprintf(cs_file, "\n// Namespace: %s\nclass %s\n{\n", cns, cname);
+        if (pname[0]) {
+            fprintf(cs_file, "\n// Namespace: %s\nclass %s : %s\n{\n", cns, cname, pname);
         } else {
-            fprintf(cs_file, "\n// Namespace: \nclass %s\n{\n", cname);
+            fprintf(cs_file, "\n// Namespace: %s\nclass %s\n{\n", cns, cname);
         }
 
-        // Fields (stride 0x20: name@0x00, type@0x08, parent@0x10, offset@0x18)
-        void *f_iter = NULL;
-        void *field = get_fields((void *)klass_addr, &f_iter);
-        int field_guard = 0;
-        while (field && field_guard++ < 8192) {
-            uintptr_t fp_name = 0;
-            int32_t f_off = 0;
-            safe_read_val((uintptr_t)field + 0x00, fp_name);
-            safe_read_val((uintptr_t)field + 0x18, f_off);
-            if (!safe_read_cstr(fp_name, fname, sizeof(fname))) strcpy(fname, "<field>");
-            fprintf(cs_file, "\t/* Field Offset: 0x%X */\n\tvar %s;\n", f_off, fname);
-            out_fields++;
-            field = get_fields((void *)klass_addr, &f_iter);
-        }
-
-        // Methods
-        void *m_iter = NULL;
-        void *method = get_methods((void *)klass_addr, &m_iter);
-        int method_guard = 0;
-        while (method && method_guard++ < 16384) {
-            uintptr_t m_ptr = 0;
-            safe_read_val((uintptr_t)method + off_method_ptr, m_ptr);
-            uintptr_t m_name_ptr = method_get_name(method);
-            if (!safe_read_cstr(m_name_ptr, mname, sizeof(mname))) strcpy(mname, "<method>");
-
-            uintptr_t rva = (m_ptr >= img.base) ? (m_ptr - img.base) : 0;
-            fprintf(cs_file, "\t// RVA: 0x%llX Offset: 0x%llX VA: 0x%llX\n",
-                    (unsigned long long)rva, (unsigned long long)rva, (unsigned long long)m_ptr);
-            fprintf(cs_file, "\tvoid %s();\n", mname);
-
-            if (rva > 0) {
-                if (!first_json) fputs(",\n", json_file);
-                first_json = false;
-                char full_name[512];
-                if (cns[0]) snprintf(full_name, sizeof(full_name), "%s.%s$$%s", cns, cname, mname);
-                else snprintf(full_name, sizeof(full_name), "%s$$%s", cname, mname);
-
-                fprintf(json_file, "    {\"Address\": %llu, \"Name\": ", (unsigned long long)rva);
-                write_json_escaped(json_file, full_name);
-                fputs(", \"Signature\": ", json_file);
-                write_json_escaped(json_file, mname);
-                fputs("}", json_file);
+        // Fields (check field_count at +0x110 before calling Class::GetFields)
+        uint16_t f_count = 0;
+        if (safe_read_val(klass_addr + 0x110, f_count) && f_count > 0) {
+            void *f_iter = NULL;
+            void *field = get_fields((void *)klass_addr, &f_iter);
+            int field_guard = 0;
+            while (field && field_guard++ < f_count) {
+                uintptr_t fp_name = 0;
+                int32_t f_off = 0;
+                safe_read_val((uintptr_t)field + 0x00, fp_name);
+                safe_read_val((uintptr_t)field + 0x18, f_off);
+                if (!safe_read_cstr(fp_name, fname, sizeof(fname))) strcpy(fname, "<field>");
+                fprintf(cs_file, "\t/* Field Offset: 0x%X */\n\tvar %s;\n", f_off, fname);
+                out_fields++;
+                field = get_fields((void *)klass_addr, &f_iter);
             }
+        }
 
-            out_methods++;
-            method = get_methods((void *)klass_addr, &m_iter);
+        // Methods (check method_count at +0x16 before calling Class::GetMethods)
+        uint16_t m_count = 0;
+        if (safe_read_val(klass_addr + 0x16, m_count) && m_count > 0) {
+            void *m_iter = NULL;
+            void *method = get_methods((void *)klass_addr, &m_iter);
+            int method_guard = 0;
+            while (method && method_guard++ < m_count) {
+                uintptr_t m_ptr = 0;
+                safe_read_val((uintptr_t)method + off_method_ptr, m_ptr);
+                if (!safe_get_method_name((uintptr_t)method, method_get_name, mname, sizeof(mname))) {
+                    strcpy(mname, "<method>");
+                }
+
+                uintptr_t rva = (m_ptr >= img.base) ? (m_ptr - img.base) : 0;
+                fprintf(cs_file, "\t// RVA: 0x%llX Offset: 0x%llX VA: 0x%llX\n",
+                        (unsigned long long)rva, (unsigned long long)rva, (unsigned long long)m_ptr);
+                fprintf(cs_file, "\tvoid %s();\n", mname);
+
+                if (rva > 0) {
+                    if (!first_json) fputs(",\n", json_file);
+                    first_json = false;
+                    char full_name[512];
+                    if (cns[0]) snprintf(full_name, sizeof(full_name), "%s.%s$$%s", cns, cname, mname);
+                    else snprintf(full_name, sizeof(full_name), "%s$$%s", cname, mname);
+
+                    fprintf(json_file, "    {\"Address\": %llu, \"Name\": ", (unsigned long long)rva);
+                    write_json_escaped(json_file, full_name);
+                    fputs(", \"Signature\": ", json_file);
+                    write_json_escaped(json_file, mname);
+                    fputs("}", json_file);
+                }
+
+                out_methods++;
+                method = get_methods((void *)klass_addr, &m_iter);
+            }
         }
 
         fputs("}\n", cs_file);
@@ -616,7 +701,7 @@ static bool dump_standard_il2cpp(const ImageRange &img, FILE *cs_file, FILE *jso
                 void *m = class_get_methods(klass, &m_iter);
                 while (m) {
                     uintptr_t m_ptr = 0;
-                    safe_read_val((uintptr_t)m, m_ptr); // MethodInfo->methodPointer is at +0
+                    safe_read_val((uintptr_t)m, m_ptr);
                     const char *mn = method_get_name(m);
                     uintptr_t rva = (m_ptr >= img.base) ? (m_ptr - img.base) : 0;
 
@@ -916,7 +1001,6 @@ __attribute__((constructor))
 static void dylib_init(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [[DumperOverlayController shared] installOverlay];
-        // Retry once after 6s in case root window wasn't ready at 3s
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [[DumperOverlayController shared] installOverlay];
         });
