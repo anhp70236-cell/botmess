@@ -396,7 +396,7 @@ static bool dump_petit_planet(const ImageRange &img, FILE *cs_file, FILE *json_f
     int off_method_ptr = -1;
     void *system_object_klass = NULL;
 
-    char buf1[256], buf2[256];
+    char buf1[256];
     for (uint32_t i = 0; i < 1000 && off_klass_name < 0; i++) {
         uintptr_t klass_addr = 0;
         if (!safe_read_val(type_table_ptr + (uintptr_t)i * 8, klass_addr) || klass_addr == 0) {
@@ -899,7 +899,7 @@ static void start_dump_async(void) {
     UIActivityViewController *vc = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
     UIViewController *root = [self activeWindow].rootViewController;
     while (root.presentedViewController) root = root.presentedViewController;
-    if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {
+    if ([[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPad) {
         vc.popoverPresentationController.sourceView = self.shareButton;
         vc.popoverPresentationController.sourceRect = self.shareButton.bounds;
     }
