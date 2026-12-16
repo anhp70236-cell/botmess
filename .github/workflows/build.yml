@@ -15,25 +15,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build IL2CPPDumper.dylib (arm64 iOS)
+      - name: Build IL2CPPDumper.dylib via Makefile
         run: |
-          mkdir -p build
-          xcrun --sdk iphoneos clang++ \
-            -arch arm64 \
-            -miphoneos-version-min=13.0 \
-            -dynamiclib \
-            -fobjc-arc \
-            -framework Foundation \
-            -framework UIKit \
-            -framework CoreGraphics \
-            -framework QuartzCore \
-            -lz \
-            -O2 \
-            -Wall -Wextra -Wno-unused-parameter \
-            -install_name @rpath/IL2CPPDumper.dylib \
-            -o build/IL2CPPDumper.dylib \
-            src/dumper.mm
-          codesign -f -s - build/IL2CPPDumper.dylib
+          make clean
+          make
           file build/IL2CPPDumper.dylib
           otool -L build/IL2CPPDumper.dylib
           ls -lh build/IL2CPPDumper.dylib
@@ -53,5 +38,5 @@ jobs:
           else
             gh release create latest build/IL2CPPDumper.dylib \
               --title "IL2CPPDumper.dylib (Latest)" \
-              --notes "Universal + Petit Planet (MHY01) iOS arm64 IL2CPP Dumper dylib."
+              --notes "Full-source zero-crash iOS arm64 IL2CPP Dumper dylib (Petit Planet MHY01 + universal)."
           fi
