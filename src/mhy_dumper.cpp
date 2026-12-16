@@ -211,10 +211,12 @@ uint64_t resolve_rva_from_uf(const ImageRange &img, const DataSource &uf_src, co
     }
     if (raw == 0) return 0;
 
+    uint64_t text_max_rva = (img.text_end > img.base) ? (uint64_t)(img.text_end - img.base) : 0x20000000ULL;
+
     if (uf_src.file != nullptr) {
         if ((raw & 0x8000000000000000ULL) != 0) return 0;
         uint64_t rva = raw & 0xFFFFFFFFULL;
-        return (rva < 0x142C4000ULL) ? rva : 0;
+        return (rva > 0 && rva < text_max_rva) ? rva : 0;
     }
 
     if (raw >= img.text_start && raw < img.text_end) {
@@ -225,7 +227,7 @@ uint64_t resolve_rva_from_uf(const ImageRange &img, const DataSource &uf_src, co
         return pac_clean - img.base;
     }
     uint64_t low32 = raw & 0xFFFFFFFFULL;
-    if (low32 > 0x4000ULL && low32 < 0x142C4000ULL) {
+    if (low32 > 0x4000ULL && low32 < text_max_rva) {
         return low32;
     }
     return 0;
@@ -354,20 +356,12 @@ bool dump_live_ram_classes(
     std::unordered_set<uintptr_t> seen;
     std::vector<uintptr_t> classes;
     if (td_table >= 0x10000ULL) {
-        for (uint32_t i = 0; i < cfg.total_typedefs; i++) {
+        uint32_t limit = (cfg.total_typedefs > 0 && cfg.total_typedefs < 500000U) ? cfg.total_typedefs : 250000U;
+        for (uint32_t i = 0; i < limit; i++) {
             uintptr_t k = 0;
             if (safe_read_val(td_table + (uintptr_t)i * 8, k)) {
                 k = untag_ptr(k);
-                if (k >= 0x10000ULL && seen.insert(k).second) classes.push_back(k);
-            }
-        }
-    }
-    if (type_table >= 0x10000ULL) {
-        for (uint32_t i = 0; i < cfg.total_methods; i++) {
-            uintptr_t k = 0;
-            if (safe_read_val(type_table + (uintptr_t)i * 8, k)) {
-                k = untag_ptr(k);
-                if (k >= 0x10000ULL && seen.insert(k).second) classes.push_back(k);
+                if (k >= 0x10000ULL && (k & 7ULL) == 0 && seen.insert(k).second) classes.push_back(k);
             }
         }
     }
@@ -411,11 +405,34 @@ bool dump_live_ram_classes(
         uintptr_t p_name = 0, p_ns = 0;
         safe_read_val(k + off_name, p_name);
         safe_read_val(k + off_ns, p_ns);
-        if (!safe_read_cstr(p_name, cname, sizeof(cname))) strcpy(cname, "<Unknown>");
+        if (!safe_read_cstr(p_name, cname, sizeof(cname))) continue;
         if (!safe_read_cstr(p_ns, cns, sizeof(cns))) cns[0] = '\0';
 
         stats.classes++;
         fprintf(cs_file, "\n// Namespace: %s\nclass %s\n{\n", cns, cname);
+
+        // Read already-initialized fields at +0x58, count at +0x110 (stride 0x20: name@0x10, offset@0x18)
+        uint16_t f_count = 0;
+        uintptr_t fields_ptr = 0;
+        if (safe_read_val(k + 0x110, f_count) && f_count > 0 && f_count < 4096 &&
+            safe_read_val(k + 0x58, fields_ptr)) {
+            fields_ptr = untag_ptr(fields_ptr);
+            if (fields_ptr >= 0x10000ULL) {
+                char fname[256];
+                for (uint16_t f = 0; f < f_count; f++) {
+                    uintptr_t f_addr = fields_ptr + (uintptr_t)f * 0x20ULL;
+                    uintptr_t f_parent = 0, fp_name = 0;
+                    int32_t f_off = 0;
+                    safe_read_val(f_addr + 0x08, f_parent);
+                    safe_read_val(f_addr + 0x10, fp_name);
+                    safe_read_val(f_addr + 0x18, f_off);
+                    if (safe_read_cstr(fp_name, fname, sizeof(fname))) {
+                        fprintf(cs_file, "\tvar %s; // raw=0x%X\n", fname, (uint32_t)f_off);
+                        stats.fields++;
+                    }
+                }
+            }
+        }
 
         // Read already-initialized MethodInfo** at +0x78, count at +0x120
         uint16_t m_count = 0;
@@ -430,10 +447,22 @@ bool dump_live_ram_classes(
                     m_addr = untag_ptr(m_addr);
                     if (m_addr < 0x10000ULL) continue;
 
-                    uintptr_t m_ptr = 0;
-                    safe_read_val(m_addr + 0x20, m_ptr);
-                    uintptr_t clean_ptr = untag_ptr(m_ptr);
-                    uint64_t rva = (clean_ptr >= img.text_start && clean_ptr < img.text_end) ? (clean_ptr - img.base) : 0;
+                    // Verify MethodInfo->klass (+0x10) matches k
+                    uintptr_t m_klass = 0;
+                    if (!safe_read_val(m_addr + 0x10, m_klass) || untag_ptr(m_klass) != k) continue;
+
+                    uintptr_t m_ptr = 0, clean_ptr = 0;
+                    uint64_t rva = 0;
+                    for (int ptr_off : {0x20, 0x08}) {
+                        if (safe_read_val(m_addr + ptr_off, m_ptr)) {
+                            uintptr_t cand = (uintptr_t)(m_ptr & 0x0000007FFFFFFFFFULL);
+                            if (cand >= img.text_start && cand < img.text_end) {
+                                clean_ptr = cand;
+                                rva = cand - img.base;
+                                break;
+                            }
+                        }
+                    }
 
                     mname[0] = '\0';
                     uintptr_t cache_ptr = 0, np = 0;
@@ -507,9 +536,19 @@ bool dump_mhy_petit_planet(
                 head16[8], head16[9], head16[10], head16[11], head16[12], head16[13], head16[14], head16[15]);
     }
 
+    if (meta_src.file_size > cfg.meta_fielddef_base && cfg.meta_fielddef_stride > 0) {
+        uint32_t max_fields = (uint32_t)((meta_src.file_size - cfg.meta_fielddef_base) / cfg.meta_fielddef_stride);
+        if (max_fields > cfg.total_fields) cfg.total_fields = max_fields;
+    }
+
     // Validate discovered/default MHY01 config before dumping
     if (!validate_mhy_config(meta_src, cfg, log_file)) {
         if (log_file) fprintf(log_file, "[WARN] Direct MHY01 validation failed; switching to Live RAM Class Walker.\n");
+        fprintf(sum_file, "[DIAG] Direct MHY01 validation failed (0..300 check). See dump_log.txt.\n");
+        fprintf(sum_file, "[DIAG] tdBase=0x%X (N=%u) strBase=0x%X mdBase=0x%X (M=%u) fdBase=0x%X mpRVA=0x%llX\n",
+                cfg.meta_typedef_base, cfg.total_typedefs, cfg.meta_string_base,
+                cfg.meta_methoddef_base, cfg.total_methods, cfg.meta_fielddef_base,
+                (unsigned long long)cfg.rva_method_pointers);
         return dump_live_ram_classes(img, cfg, cs_file, json_file, sum_file, log_file, stats, progress_cb);
     }
 
