@@ -7,7 +7,7 @@ CXXFLAGS := -arch $(ARCH) -miphoneos-version-min=$(MIN_IOS) -std=c++17 -O2 -Wall
 OBJCXXFLAGS := $(CXXFLAGS) -fobjc-arc
 LDFLAGS  := -dynamiclib -framework Foundation -framework UIKit -framework CoreGraphics -framework QuartzCore -lz -install_name @rpath/IL2CPPDumper.dylib
 
-CPP_SRCS := src/safe_mem.cpp src/zip_writer.cpp src/mhy_dumper.cpp src/std_dumper.cpp
+CPP_SRCS := src/safe_mem.cpp src/zip_writer.cpp src/mhy_scanner.cpp src/mhy_dumper.cpp src/std_dumper.cpp
 MM_SRCS  := src/overlay_ui.mm src/main.mm
 
 CPP_OBJS := $(patsubst src/%.cpp,build/%.o,$(CPP_SRCS))
