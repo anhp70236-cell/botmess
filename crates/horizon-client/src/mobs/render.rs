@@ -1438,21 +1438,59 @@ fn draw_normals(
                 });
             }
         };
-        #[cfg(target_os = "ios")]
-        let joint = poses.joint(&part.name);
-        for poly in &part.polygons {
-            #[cfg(target_os = "ios")]
-            if let Some((pivot, angle)) = joint {
-                super::joints::bend(poly, pivot, angle, &mut emit);
-                continue;
-            }
-            emit(poly);
-        }
+        emit_part_polygons(part, poses, &mut emit);
     }
     for c in &part.children {
         draw_normals(c, m, normals, poses, uv, scroll, color, light, overlay, out);
     }
 }
+
+#[cfg(target_os = "ios")]
+fn emit_part_polygons(part: &Part, poses: &Poses, emit: &mut impl FnMut(&Polygon)) {
+    let joint = poses.joint(&part.name);
+    for poly in &part.polygons {
+        if let Some((pivot, angle)) = joint {
+            super::joints::bend(poly, pivot, angle, emit);
+            continue;
+        }
+        emit(poly);
+    }
+}
+
+#[cfg(not(target_os = "ios"))]
+fn emit_part_polygons(part: &Part, _poses: &Poses, emit: &mut impl FnMut(&Polygon)) {
+    for poly in &part.polygons {
+        emit(poly);
+    }
+}
+
+#[cfg(target_os = "ios")]
+fn restore_poses_for_cem(poses: &mut Poses) {
+    poses.restore_for_cem();
+}
+
+#[cfg(not(target_os = "ios"))]
+fn restore_poses_for_cem(_poses: &mut Poses) {}
+
+#[cfg(target_os = "ios")]
+fn allow_skin_for_poses(m: &MobState<'_>, poses: &Poses) -> bool {
+    !(m.extra.local_jump_input.is_some() && poses.pose_of("starling:limb_angles").is_some())
+}
+
+#[cfg(not(target_os = "ios"))]
+fn allow_skin_for_poses(_m: &MobState<'_>, _poses: &Poses) -> bool {
+    true
+}
+
+#[cfg(target_os = "ios")]
+fn apply_wrist_joint(t: &mut glam::Mat4, poses: &Poses, arm: &str) {
+    if let Some((_, angle)) = poses.joint(arm) {
+        *t *= super::joints::wrist(angle);
+    }
+}
+
+#[cfg(not(target_os = "ios"))]
+fn apply_wrist_joint(_t: &mut glam::Mat4, _poses: &Poses, _arm: &str) {}
 /// A part's matrix under `base` for its pose (`ModelPart.translateAndRotate`
 /// and its scale), as `draw` and the GPU path (`super::skin`) both use it.
 pub(super) fn posed(base: glam::Mat4, p: [f32; 9]) -> glam::Mat4 {
@@ -1659,8 +1697,7 @@ pub fn back_attachment_base(m: &Mob, alpha: f32, camera: glam::DVec3, data: &Mob
     let state = anim::state(m, alpha);
     let mut poses = Poses::new(&layer.model);
     anim::setup(m, &state, &mut poses, &data.animations);
-    #[cfg(target_os = "ios")]
-    poses.restore_for_cem();
+    restore_poses_for_cem(&mut poses);
     let torso = |poses: &Poses| part_matrix(&layer.model, Mat4::IDENTITY, poses, "body", 0.);
     let Some(before) = torso(&poses) else { return base; };
     if before.determinant().abs() < 1e-6 { return base; }
@@ -2224,8 +2261,9 @@ fn render_visible(
     let mut poses = Poses::pooled();
     poses.reset(&model);
     anim::setup(m, &s, &mut poses, &data.animations);
-    #[cfg(target_os = "ios")]
-    if custom_body.is_some() { poses.restore_for_cem(); }
+    if custom_body.is_some() {
+        restore_poses_for_cem(&mut poses);
+    }
     if let Some(animation) = body_animation {
         animation.run(m, &s, &mut poses);
     }
@@ -2284,8 +2322,7 @@ fn render_visible(
         }
         None => false,
     };
-    #[cfg(target_os = "ios")]
-    let posable = posable && !(m.extra.local_jump_input.is_some() && poses.pose_of("starling:limb_angles").is_some());
+    let posable = posable && allow_skin_for_poses(m, &poses);
     if !posable {
         skin = None;
     }
@@ -2703,10 +2740,7 @@ fn hand_base(
     } else {
         part_matrix(model, base, poses, arm, offset)?
     };
-    #[cfg(target_os = "ios")]
-    if let Some((_, angle)) = poses.joint(arm) {
-        t *= super::joints::wrist(angle);
-    }
+    apply_wrist_joint(&mut t, poses, arm);
     if m.species() == Species::Vex {
         // `VexModel.translateToHand`: the held item is drawn at 0.55 scale.
         t *= glam::Mat4::from_scale(glam::Vec3::splat(0.55));
