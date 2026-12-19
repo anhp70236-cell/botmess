@@ -1446,7 +1446,7 @@ fn draw_normals(
 }
 
 #[cfg(target_os = "ios")]
-fn emit_part_polygons(part: &Part, poses: &Poses, emit: &mut impl FnMut(&Polygon)) {
+fn emit_part_polygons(part: &Part, poses: &Poses, emit: &mut impl FnMut(&super::Polygon)) {
     let joint = poses.joint(&part.name);
     for poly in &part.polygons {
         if let Some((pivot, angle)) = joint {
@@ -1458,7 +1458,7 @@ fn emit_part_polygons(part: &Part, poses: &Poses, emit: &mut impl FnMut(&Polygon
 }
 
 #[cfg(not(target_os = "ios"))]
-fn emit_part_polygons(part: &Part, _poses: &Poses, emit: &mut impl FnMut(&Polygon)) {
+fn emit_part_polygons(part: &Part, _poses: &Poses, emit: &mut impl FnMut(&super::Polygon)) {
     for poly in &part.polygons {
         emit(poly);
     }
@@ -1473,12 +1473,12 @@ fn restore_poses_for_cem(poses: &mut Poses) {
 fn restore_poses_for_cem(_poses: &mut Poses) {}
 
 #[cfg(target_os = "ios")]
-fn allow_skin_for_poses(m: &MobState<'_>, poses: &Poses) -> bool {
+fn allow_skin_for_poses(m: &Mob, poses: &Poses) -> bool {
     !(m.extra.local_jump_input.is_some() && poses.pose_of("starling:limb_angles").is_some())
 }
 
 #[cfg(not(target_os = "ios"))]
-fn allow_skin_for_poses(_m: &MobState<'_>, _poses: &Poses) -> bool {
+fn allow_skin_for_poses(_m: &Mob, _poses: &Poses) -> bool {
     true
 }
 
