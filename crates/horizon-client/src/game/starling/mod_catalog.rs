@@ -1967,7 +1967,6 @@ impl Game<'_> {
     }
 
     /// The catalog is open (over whatever was there).
-    #[cfg(target_os = "ios")]
     pub(super) fn catalog_open(&self) -> bool {
         self.catalog.shown
     }

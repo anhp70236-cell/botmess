@@ -88,7 +88,7 @@ impl Game<'_> {
         false
     }
 
-    pub(in crate::game) fn ai_panel_button_rect(batch: &HudBatch) -> (f32, f32, f32, f32) {
+    pub(in crate::game) fn ai_panel_button_rect(_batch: &HudBatch) -> (f32, f32, f32, f32) {
         // Keep clear of the title/menu bar's Back button and FPS overlay at the top-right.
         // The left gutter below the top bar is free on the iOS world list and in-game HUD.
         let w = 42.0;

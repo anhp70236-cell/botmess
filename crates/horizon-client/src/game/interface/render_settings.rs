@@ -299,7 +299,10 @@ impl Game<'_> {
         // The watched pressure (iOS) grades the same shortage NORMAL, WARN and CRITICAL on
         // a queue of its own: a warning sheds at least a notch, a critical sheds at once,
         // whatever the ten seconds say. Elsewhere it is always 0 and changes nothing.
+        #[cfg(target_os = "ios")]
         let pressure = horizon_gamecontroller::memory_pressure();
+        #[cfg(not(target_os = "ios"))]
+        let pressure = 0;
         let want = jetsam::level_for(headroom, jetsam::floors(self.settings.horizon.ram_budget))
             .max(if pressure >= 2 { 3 } else { pressure });
         if want == 0 {
