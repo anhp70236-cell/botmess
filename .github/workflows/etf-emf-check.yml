@@ -1,0 +1,88 @@
+name: etf-emf-check
+# The built-in ETF (random entity textures) and EMF (custom entity models) support: the OptiFine
+# crate's tests, and the client's random texture and custom model tests. ios-guard's desktop
+# tests run neither; this runs on every push that touches them, and on demand.
+on:
+  push:
+    paths:
+      - "crates/horizon-optifine/**"
+      - "crates/horizon-client/src/mobs/random_textures.rs"
+      - "crates/horizon-client/src/mobs/cem*.rs"
+      - "crates/horizon-client/src/game/interface/random_textures.rs"
+      - "crates/horizon-client/src/game/world/packs/**"
+      - ".github/workflows/etf-emf-check.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: etf-emf-check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  HORIZON_TELEMETRY_URL: "off"
+  CARGO_TERM_COLOR: never
+
+jobs:
+  # The layout ios-guard checks, with the patch that fixes it as an annotation when it differs.
+  format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install rustfmt
+        run: bash tools/ci/rustup_install.sh --profile minimal --component rustfmt
+      - name: Formatting
+        run: |
+          cargo fmt --all
+          find crates/horizon-client/src/game -name '*.rs' -print0 | xargs -0 rustfmt --edition 2024 --config skip_children=true
+          if ! git diff --quiet; then
+            git diff --unified=1 > "$RUNNER_TEMP/fmt.diff"
+            # The patch in annotations of at most 3000 bytes each (an annotation keeps about 4 KB),
+            # numbered; newlines and percent signs escaped as workflow commands need them.
+            split -b 3000 -d -a 2 "$RUNNER_TEMP/fmt.diff" "$RUNNER_TEMP/fmt.part."
+            n=0
+            for part in "$RUNNER_TEMP"/fmt.part.*; do
+              n=$((n + 1))
+              level=error
+              [ "$n" -gt 10 ] && level=warning
+              [ "$n" -gt 20 ] && level=notice
+              body=$(sed 's/%/%25/g' "$part" | sed ':a;N;$!ba;s/\n/%0A/g')
+              echo "::${level} title=rustfmt patch part ${n}::${body}"
+            done
+            exit 1
+          fi
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust and the ALSA and udev headers the client links against
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libvulkan1 mesa-vulkan-drivers
+          bash tools/ci/rustup_install.sh --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: etf-emf-check
+          cache-on-failure: true
+      - name: OptiFine crate (random textures, CEM, emissive, CIT, CTM)
+        run: cargo test -p horizon-optifine
+      - name: Client random textures and custom models
+        if: ${{ !cancelled() }}
+        run: |
+          set +e
+          cargo test -p horizon-client-lib --lib -- mobs::random_textures mobs::cem block_entity_cem 2>&1 | tee "$RUNNER_TEMP/test.log"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            # The compiler's errors, or the failing tests' output, as annotations (see format).
+            grep -n -A14 -E '^error(\[E[0-9]+\])?:|panicked at|^---- ' "$RUNNER_TEMP/test.log" | head -c 30000 > "$RUNNER_TEMP/fail.txt"
+            split -b 3000 -d -a 2 "$RUNNER_TEMP/fail.txt" "$RUNNER_TEMP/fail.part."
+            n=0
+            for part in "$RUNNER_TEMP"/fail.part.*; do
+              n=$((n + 1))
+              level=error
+              [ "$n" -gt 9 ] && level=warning
+              body=$(sed 's/%/%25/g' "$part" | sed ':a;N;$!ba;s/\n/%0A/g')
+              echo "::${level} title=client test output part ${n}::${body}"
+            done
+          fi
+          exit "$status"

@@ -1,0 +1,195 @@
+name: fork-release
+run-name: Release ${{ inputs.tag || 'from project.yml' }} · from ios run ${{ inputs.run_id }}
+# This fork's release channel: an .ipa an `ios` run kept (dispatched with `deliver` or `mods`) is
+# published as a GitHub release of this repository, under the tag the app's update prompt reads
+# (`v<version>`, `v<version>-shared-worlds`, or `v<version>-shared-worlds-mods`,
+# crates/horizon-client/src/ios_releases.rs): an app built from this fork is offered it when it is
+# newer than its own version. The release is then read back as the app reads it, to check it would
+# be offered.
+# The edition is picked with `edition`: `shared-worlds-mods` (default, the fork's own), `shared-worlds`,
+# or `standard` (plain Horizon PE). The tag, the .ipa name, the title and the notes follow it.
+# Where the workflow's token may not make a release (it answers 403), the owner makes it a draft
+# first (`gh release create <tag> --draft --target <the run's commit>`): this attaches the .ipa,
+# writes the notes and publishes it.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "The ios run whose .ipa is released (its number in the run's address)"
+        required: true
+        type: string
+      tag:
+        description: "The tag (v1.1.6-shared-worlds-mods); empty: the version and edition inputs decide"
+        required: false
+        type: string
+        default: ""
+      edition:
+        description: "Which edition the release is for (shared-worlds-mods, shared-worlds, or standard)"
+        required: false
+        type: string
+        default: "shared-worlds-mods"
+      notes:
+        description: "The release's notes (empty: a short line naming the run and edition)"
+        required: false
+        type: string
+        default: ""
+      latest:
+        description: "Mark it as the latest release"
+        type: boolean
+        default: true
+      prerelease:
+        description: "A beta: published as a pre-release (the app's update prompt never offers one)"
+        type: boolean
+        default: false
+      title:
+        description: "The release's title (empty: Horizon PE: Shared Worlds + Mods <version>)"
+        required: false
+        type: string
+        default: ""
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.run_id }}
+      TAG_IN: ${{ inputs.tag }}
+      EDITION_IN: ${{ inputs.edition }}
+      NOTES_IN: ${{ inputs.notes }}
+      LATEST: ${{ inputs.latest }}
+      PRERELEASE: ${{ inputs.prerelease }}
+      TITLE_IN: ${{ inputs.title }}
+    steps:
+      - name: The run, and the commit it built
+        id: run
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=50" > jobs.json
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          run = json.load(open('run.json'))
+          # Horizon PE: an ios-mods-check run builds the .ipa through ios.yml too (its job
+          # `together / ipa`), with every mod of the edition: it may be released as well.
+          workflows = ('.github/workflows/ios.yml', '.github/workflows/ios-mods-check.yml')
+          if run.get('path', '').split('@')[0] not in workflows:
+              raise SystemExit(f"::error::run {run.get('id')} is not an ios run: {run.get('path')}")
+          # The .ipa's own job must have succeeded (the Simulator's start is a check apart).
+          ipa = [j for j in json.load(open('jobs.json'))['jobs']
+                 if j['name'] == 'ipa' or j['name'].endswith(' / ipa')]
+          if not ipa or ipa[0].get('conclusion') != 'success':
+              raise SystemExit(f"::error::run {run.get('id')}'s ipa job did not succeed")
+          print(f"sha={run['head_sha']}")
+          print(f"url={run['html_url']}")
+          PY
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.run.outputs.sha }}
+      - name: The tag, the edition's name and label
+        id: tag
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^ *MARKETING_VERSION: *//p' packaging/ios/project.yml | head -1 | tr -d '[:space:]')
+          # The edition's tag suffix, its player-facing name and its .ipa label.
+          case "$EDITION_IN" in
+            shared-worlds-mods) suffix="-shared-worlds-mods"; name="Horizon PE: Shared Worlds + Mods"; label="SharedWorldsMods" ;;
+            shared-worlds)      suffix="-shared-worlds";      name="Horizon PE: Shared Worlds";     label="SharedWorlds" ;;
+            standard)           suffix="";                     name="Horizon PE";                    label="Standard" ;;
+            *) echo "::error::unknown edition '$EDITION_IN' (shared-worlds-mods, shared-worlds, standard)"; exit 1 ;;
+          esac
+          tag="${TAG_IN:-v${version}${suffix}}"
+          if ! [[ "$tag" =~ ^v[0-9]+(\.[0-9]+)*(-shared-worlds-mods|-shared-worlds)?$ ]]; then
+            echo "::error::$tag is not a tag the app reads (v<version>, v<version>-shared-worlds, or v<version>-shared-worlds-mods)"; exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" | sed -E 's/-shared-worlds-mods$//; s/-shared-worlds$//' >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "label=$label" >> "$GITHUB_OUTPUT"
+          echo "Releasing $tag ($name) from ${{ steps.run.outputs.sha }}"
+      - name: The .ipa
+        id: ipa
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -D dist -p "horizon-pe-ios-*"
+          ipa=$(find dist -name '*.ipa' | head -1)
+          if [ -z "$ipa" ]; then
+            echo "::error::run $RUN_ID kept no .ipa (dispatch ios with deliver or mods)"; exit 1
+          fi
+          name="HorizonPE-${{ steps.tag.outputs.version }}-${{ steps.tag.outputs.label }}-unsigned.ipa"
+          mv "$ipa" "$name"
+          python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); assert any(n.startswith('Payload/') and n.endswith('.app/Info.plist') for n in z.namelist()), 'no app in the .ipa'" "$name"
+          ls -l "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - name: Release
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          NAME: ${{ steps.ipa.outputs.name }}
+          EDITION_NAME: ${{ steps.tag.outputs.name }}
+          SHA: ${{ steps.run.outputs.sha }}
+          URL: ${{ steps.run.outputs.url }}
+        run: |
+          set -euo pipefail
+          title="${TITLE_IN:-${EDITION_NAME} ${TAG#v}}"
+          pre="--prerelease=false"
+          if [ "$PRERELEASE" = "true" ]; then pre="--prerelease"; LATEST=false; fi
+          notes="${NOTES_IN:-${EDITION_NAME} ${TAG#v}, a build of this fork, from $URL. Unsigned: sideload it with AltStore, SideStore, Sideloadly or LiveContainer.}"
+          # Each gh call says what went wrong in an annotation: the run's log is not always at hand.
+          run() {
+            local out
+            if ! out=$("$@" 2>&1); then
+              echo "::error::$1 $2 $3 failed: $(echo "$out" | tr '\n' ' ' | cut -c1-900)"
+              return 1
+            fi
+            echo "$out"
+          }
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            run gh release upload "$TAG" "$NAME" -R "$GITHUB_REPOSITORY" --clobber
+            latest="--latest=false"
+            if [ "$LATEST" = "true" ]; then latest="--latest"; fi
+            run gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false "$pre" \
+              --title "$title" --notes "$notes" "$latest"
+          else
+            latest="--latest=false"
+            if [ "$LATEST" = "true" ]; then latest="--latest"; fi
+            run gh release create "$TAG" "$NAME" -R "$GITHUB_REPOSITORY" --target "$SHA" \
+              --title "$title" --notes "$notes" "$latest" $([ "$PRERELEASE" = "true" ] && echo --prerelease) || {
+              echo "::error::This repository's token may not make a release (or its tag) here. Make it a draft first, then run this again: gh release create $TAG --draft --target $SHA --title '$title' --notes x"
+              exit 1
+            }
+          fi
+      - name: Read back as the app reads it
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          sleep 5
+          curl -fsSL "https://api.github.com/repos/$GITHUB_REPOSITORY/releases?per_page=50" -o releases.json
+          python3 - <<'PY'
+          import json, os, re
+          tag = os.environ['TAG']
+          releases = json.load(open('releases.json'))
+          mine = [r for r in releases if r['tag_name'] == tag]
+          if not mine:
+              raise SystemExit(f'::error::{tag} is not among the releases the app reads')
+          r = mine[0]
+          assert r['draft'] is False, 'a draft is never offered'
+          # A beta is a pre-release on purpose: the app's update prompt leaves it out.
+          assert r['prerelease'] is (os.environ['PRERELEASE'] == 'true'), 'pre-release or not, as asked'
+          assert re.fullmatch(r'v\d+(\.\d+)*(-shared-worlds-mods|-shared-worlds)?', tag), tag
+          ipas = [a for a in r['assets'] if a['name'].endswith('.ipa')]
+          assert ipas, 'no .ipa asset'
+          a = ipas[0]
+          assert a['browser_download_url'].startswith('https://'), a['browser_download_url']
+          print(f"{tag}: {a['name']}, {a['size']} bytes, {a.get('digest') or 'no digest'}")
+          print(f"download: {a['browser_download_url']}")
+          PY
+          curl -fsSLI -o /dev/null -w "the .ipa downloads: HTTP %{http_code}\n" \
+            "$(python3 -c "import json,os;r=[r for r in json.load(open('releases.json')) if r['tag_name']==os.environ['TAG']][0];print([a for a in r['assets'] if a['name'].endswith('.ipa')][0]['browser_download_url'])")"

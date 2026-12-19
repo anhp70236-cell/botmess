@@ -1,0 +1,283 @@
+[mod]
+id = "orbital"
+version = "0.5.20"
+priority = 100
+
+[compatibility]
+horizon_revision = "95e01bd23b7b6390cfb97f0662d1dedc16dc7fd1"
+
+[[module]]
+id = "orbital_core"
+file = "crates/horizon-client/src/game.rs"
+name = "orbital_core"
+source = "orbital_core.rs"
+
+[[module]]
+id = "orbital_shapes"
+file = "crates/horizon-client/src/game.rs"
+name = "orbital_shapes"
+source = "shapes.rs"
+
+[[module]]
+id = "orbital_glue"
+file = "crates/horizon-client/src/game.rs"
+name = "orbital_glue"
+source = "glue.rs"
+
+[[injection]]
+id = "register_content"
+kind = "HEAD"
+target = "horizon_client::game::orbital_support::ModsState::orbital_after_select"
+helper = "register_content.rs"
+bindings = [
+  { name = "mods", ty = "&mut crate::game::mods::ModsState", value = "&mut *self" },
+  { name = "game_dir", ty = "&std::path::Path", value = "game_dir" },
+]
+
+[[injection]]
+id = "list"
+kind = "HEAD"
+target = "horizon_client::game::native_compat::Game<'_>::native_mods"
+helper = "list.rs"
+bindings = [
+  { name = "mods", ty = "&mut Vec<horizon_client::starling_mod_api::NativeMod>", value = "&mut *mods" },
+]
+
+[[injection]]
+id = "page"
+kind = "HEAD"
+target = "horizon_client::game::native_compat::Game<'_>::native_settings"
+helper = "page.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "mod_id", ty = "&str", value = "mod_id" },
+  { name = "buttons", ty = "&mut Vec<String>", value = "&mut *buttons" },
+]
+
+[[injection]]
+id = "page_click"
+kind = "HEAD"
+target = "horizon_client::game::native_compat::Game<'_>::native_settings_click"
+helper = "page_click.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "mod_id", ty = "&str", value = "mod_id" },
+  { name = "button", ty = "usize", value = "button" },
+]
+
+[[injection]]
+id = "register_client_commands"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_register_client_commands"
+helper = "register_client_commands.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "commands", ty = "&mut Vec<mod_api::Command>", value = "&mut *commands" },
+]
+
+[[injection]]
+id = "command"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_command"
+helper = "command.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "command", ty = "&str", value = "command" },
+  { name = "ran", ty = "&mut bool", value = "&mut *ran" },
+]
+
+[[injection]]
+id = "tick"
+kind = "HEAD"
+target = "horizon_client::game::native_compat::Game<'_>::native_tick"
+helper = "tick.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+[[injection]]
+id = "frame"
+kind = "HEAD"
+target = "horizon_client::game::native_compat::Game<'_>::native_frame"
+helper = "frame.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "elapsed", ty = "std::time::Duration", value = "elapsed" },
+]
+
+[[injection]]
+id = "level_load"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_client_level_load"
+helper = "level_load.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "dimension", ty = "&str", value = "dimension" },
+]
+
+[[injection]]
+id = "level_unload"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_client_level_unload"
+helper = "level_unload.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "dimension", ty = "&str", value = "dimension" },
+]
+
+[[injection]]
+id = "key"
+kind = "HEAD"
+target = "horizon_client::game::native_compat::Game<'_>::native_key"
+helper = "key.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "key", ty = "&str", value = "key" },
+  { name = "pressed", ty = "bool", value = "pressed" },
+]
+
+[[injection]]
+id = "hud_panel"
+kind = "HEAD"
+target = "horizon_client::game::native_compat::Game<'_>::native_hud"
+helper = "hud_panel.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "batch", ty = "&mut horizon_client::hud::HudBatch", value = "&mut *batch" },
+  { name = "corners", ty = "&mut horizon_client::extras_hud::Corners", value = "&mut *corners" },
+]
+
+[[injection]]
+id = "gui_layer_post"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_gui_layer_post"
+helper = "gui_layer_post.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "layer", ty = "&str", value = "layer" },
+  { name = "draw", ty = "&mut horizon_client::hud::HudBatch", value = "&mut *draw" },
+]
+
+[[injection]]
+id = "screen_render_post"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_screen_render_post"
+helper = "screen_render_post.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "draw", ty = "&mut horizon_client::hud::HudBatch", value = "&mut *draw" },
+  { name = "screen", ty = "&mod_api::ScreenView<'_>", value = "screen" },
+]
+
+[[injection]]
+id = "post_blur_draw"
+kind = "HEAD"
+target = "horizon_client::game::orbital_support::Game<'_>::orbital_after_screen_post"
+helper = "post_blur_draw.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "batch", ty = "&mut horizon_client::hud::HudBatch", value = "&mut *batch" },
+]
+
+[[injection]]
+id = "screen_mouse_down"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_screen_mouse_button_pressed_pre"
+helper = "screen_mouse_down.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "screen", ty = "&mod_api::ScreenView<'_>", value = "screen" },
+  { name = "button", ty = "i32", value = "button" },
+  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[injection]]
+id = "screen_scrolled"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_screen_mouse_scrolled_pre"
+helper = "screen_scrolled.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "screen", ty = "&mod_api::ScreenView<'_>", value = "screen" },
+  { name = "scroll", ty = "[f64; 2]", value = "scroll" },
+  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[injection]]
+id = "screen_key_down"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_screen_key_pressed_pre"
+helper = "screen_key_down.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "screen", ty = "&mod_api::ScreenView<'_>", value = "screen" },
+  { name = "key", ty = "&str", value = "key" },
+  { name = "repeat", ty = "bool", value = "repeat" },
+  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[injection]]
+id = "screen_char_typed"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_screen_char_typed_pre"
+helper = "screen_char_typed.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "screen", ty = "&mod_api::ScreenView<'_>", value = "screen" },
+  { name = "c", ty = "char", value = "c" },
+  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[injection]]
+id = "camera_shake"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_camera_shake"
+helper = "camera_shake.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "partial", ty = "f32", value = "partial" },
+  { name = "shake", ty = "&mut mod_api::Shake", value = "&mut *shake" },
+]
+
+[[injection]]
+id = "menu_background"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::client_services::Game<'_>::native_menu_background"
+helper = "menu_background.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "radius", ty = "&mut Option<f32>", value = "&mut *radius" },
+]
+
+[[injection]]
+id = "level_tick_post"
+kind = "HEAD"
+target = "horizon_client::game::native_compat::Game<'_>::native_level_tick_post_old"
+helper = "level_tick_post.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "dimension", ty = "&str", value = "dimension" },
+]
+
+[[injection]]
+id = "net_from_client"
+kind = "HEAD"
+target = "horizon_client::game::native_compat::Game<'_>::native_net_from_client"
+helper = "net_from_client.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "player", ty = "u128", value = "player" },
+  { name = "channel", ty = "&str", value = "channel" },
+  { name = "data", ty = "&[u8]", value = "data" },
+]
+
+[[injection]]
+id = "net_from_server"
+kind = "HEAD"
+target = "horizon_client::game::native_compat::Game<'_>::native_net_from_server"
+helper = "net_from_server.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "channel", ty = "&str", value = "channel" },
+  { name = "data", ty = "&[u8]", value = "data" },
+]

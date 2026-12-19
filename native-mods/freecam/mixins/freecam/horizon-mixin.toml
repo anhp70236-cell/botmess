@@ -1,0 +1,157 @@
+[mod]
+id = "freecam"
+version = "1.0.1"
+priority = 110
+
+# Above Freelook (100): at the camera and the turn, a flying camera wins.
+# Built for this edition's Horizon: besides the hook points it takes the camera
+# (`camera_view`), the turn (`turn_player`), the body and the hands while it flies
+# (pinned below), so it is made for this one commit.
+[compatibility]
+horizon_revision = "fdc87aecdbd116bf1e08adcd062fcbaea8c2e2ca"
+
+[[module]]
+id = "glue"
+file = "crates/horizon-client/src/game.rs"
+name = "freecam_glue"
+source = "glue.rs"
+
+[[injection]]
+id = "list"
+hook = "mods"
+hook_version = 1
+kind = "HEAD"
+helper = "list.rs"
+bindings = [
+  { name = "mods", ty = "&mut Vec<crate::game::native_hooks::NativeMod>", value = "&mut *mods" },
+]
+
+[[injection]]
+id = "settings"
+hook = "settings"
+hook_version = 1
+kind = "HEAD"
+helper = "settings.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "mod_id", ty = "&str", value = "mod_id" },
+  { name = "buttons", ty = "&mut Vec<String>", value = "&mut *buttons" },
+]
+
+[[injection]]
+id = "click"
+hook = "settings_click"
+hook_version = 1
+kind = "HEAD"
+helper = "click.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "mod_id", ty = "&str", value = "mod_id" },
+  { name = "button", ty = "usize", value = "button" },
+]
+
+# Hook point: the mod's key.
+[[injection]]
+id = "key"
+hook = "key"
+hook_version = 1
+kind = "HEAD"
+helper = "key.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "key", ty = "&str", value = "key" },
+  { name = "pressed", ty = "bool", value = "pressed" },
+]
+
+# Hook point: each frame.
+[[injection]]
+id = "frame"
+hook = "frame"
+hook_version = 1
+kind = "HEAD"
+helper = "frame.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "elapsed", ty = "std::time::Duration", value = "elapsed" },
+]
+
+# Hook point: the wheel sets the speed while flying.
+[[injection]]
+id = "wheel"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::Game<'_>::native_wheel"
+helper = "wheel.rs"
+bindings = [
+  { name = "steps", ty = "f32", value = "steps" },
+  { name = "claimed", ty = "&mut bool", value = "&mut *claimed" },
+]
+
+# Pinned: where the frame is drawn from.
+[[injection]]
+id = "view"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::perspective::Game<'_>::camera_view"
+helper = "view.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+# Pinned: the mouse's turn.
+[[injection]]
+id = "turn"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::perspective::Game<'_>::turn_player"
+helper = "turn.rs"
+bindings = [
+  { name = "xo", ty = "f64", value = "xo" },
+  { name = "yo", ty = "f64", value = "yo" },
+]
+
+# Pinned: the movement keys, as the old movement hook sees them.
+[[injection]]
+id = "movement"
+kind = "HEAD"
+target = "horizon_client::game::native_compat::Game<'_>::native_movement_input_old"
+helper = "movement.rs"
+bindings = [
+  { name = "forward", ty = "&mut f32", value = "&mut *forward" },
+  { name = "strafe", ty = "&mut f32", value = "&mut *strafe" },
+  { name = "jump", ty = "&mut bool", value = "&mut *jump" },
+  { name = "sneak", ty = "&mut bool", value = "&mut *sneak" },
+]
+
+# Pinned: the body left behind shows.
+[[injection]]
+id = "body"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::perspective::Game<'_>::own_body_in_view"
+helper = "body.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+]
+
+# Pinned: no first-person hands while flying.
+[[injection]]
+id = "hands"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::frame_geometry::Game<'_>::hand_geometry"
+helper = "hands.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+]
+
+# Pinned: a server's stick steering (the stick's "Free" mode) turns the player toward the stick
+# and presses Forward alone; while the camera flies it steers nothing, so the stick flies it.
+[[injection]]
+id = "steer"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::remote::Game<'_>::stick_steer"
+helper = "steer.rs"
+bindings = [
+  { name = "stick", ty = "Option<[f32; 2]>", value = "stick" },
+]

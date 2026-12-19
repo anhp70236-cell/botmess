@@ -1,0 +1,2627 @@
+diff --git a/crates/horizon-client-input/src/keybinds.rs b/crates/horizon-client-input/src/keybinds.rs
+index cba6e51..a843d93 100644
+--- a/crates/horizon-client-input/src/keybinds.rs
++++ b/crates/horizon-client-input/src/keybinds.rs
+@@ -282,6 +282,71 @@ pub fn keyboard_keys() -> Vec<&'static str> {
+ pub fn key_code(name: &str) -> Option<KeyCode> {
+     KEYS.iter().find(|(n, _)| *n == name).map(|(_, k)| *k)
+ }
++
++/// Resolves GLFW's numeric keyboard key codes used by Pojav/Amethyst control-map JSON into
++/// this game's stable InputConstants names. Mouse buttons and launcher-specific negative codes
++/// are intentionally handled by the control-map importer, not here.
++pub fn glfw_key_name(code: i32) -> Option<&'static str> {
++    let dynamic = match code {
++        48..=57 => Some(format!("key.keyboard.{}", (code as u8) as char)),
++        65..=90 => Some(format!("key.keyboard.{}", ((code as u8) as char).to_ascii_lowercase())),
++        290..=313 => Some(format!("key.keyboard.f{}", code - 289)),
++        320..=329 => Some(format!("key.keyboard.keypad.{}", code - 320)),
++        _ => None,
++    };
++    let named = match code {
++        32 => "key.keyboard.space",
++        39 => "key.keyboard.apostrophe",
++        44 => "key.keyboard.comma",
++        45 => "key.keyboard.minus",
++        46 => "key.keyboard.period",
++        47 => "key.keyboard.slash",
++        59 => "key.keyboard.semicolon",
++        61 => "key.keyboard.equal",
++        91 => "key.keyboard.left.bracket",
++        92 => "key.keyboard.backslash",
++        93 => "key.keyboard.right.bracket",
++        96 => "key.keyboard.grave.accent",
++        256 => "key.keyboard.escape",
++        257 => "key.keyboard.enter",
++        258 => "key.keyboard.tab",
++        259 => "key.keyboard.backspace",
++        260 => "key.keyboard.insert",
++        261 => "key.keyboard.delete",
++        262 => "key.keyboard.right",
++        263 => "key.keyboard.left",
++        264 => "key.keyboard.down",
++        265 => "key.keyboard.up",
++        266 => "key.keyboard.page.up",
++        267 => "key.keyboard.page.down",
++        268 => "key.keyboard.home",
++        269 => "key.keyboard.end",
++        280 => "key.keyboard.caps.lock",
++        281 => "key.keyboard.scroll.lock",
++        282 => "key.keyboard.num.lock",
++        283 => "key.keyboard.print.screen",
++        284 => "key.keyboard.pause",
++        330 => "key.keyboard.keypad.period",
++        331 => "key.keyboard.keypad.divide",
++        332 => "key.keyboard.keypad.multiply",
++        333 => "key.keyboard.keypad.subtract",
++        334 => "key.keyboard.keypad.add",
++        335 => "key.keyboard.keypad.enter",
++        336 => "key.keyboard.keypad.equal",
++        340 => "key.keyboard.left.shift",
++        341 => "key.keyboard.left.control",
++        342 => "key.keyboard.left.alt",
++        343 => "key.keyboard.left.win",
++        344 => "key.keyboard.right.shift",
++        345 => "key.keyboard.right.control",
++        346 => "key.keyboard.right.alt",
++        347 => "key.keyboard.right.win",
++        348 => "key.keyboard.menu",
++        _ => return dynamic.as_deref().and_then(|name| KEYS.iter().find(|(n, _)| *n == name).map(|(n, _)| *n)),
++    };
++    KEYS.iter().find(|(name, _)| *name == named).map(|(name, _)| *name)
++}
++
+ pub fn key_name(code: KeyCode) -> Option<&'static str> {
+     KEYS.iter().find(|(_, k)| *k == code).map(|(n, _)| *n)
+ }
+@@ -621,6 +686,24 @@ impl KeyBinds {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn glfw_codes_from_mobile_control_maps_resolve_to_game_key_names() {
++        for (code, name) in [
++            (32, "key.keyboard.space"),
++            (87, "key.keyboard.w"),
++            (84, "key.keyboard.t"),
++            (258, "key.keyboard.tab"),
++            (292, "key.keyboard.f3"),
++            (294, "key.keyboard.f5"),
++            (340, "key.keyboard.left.shift"),
++            (341, "key.keyboard.left.control"),
++        ] {
++            assert_eq!(glfw_key_name(code), Some(name));
++        }
++        assert_eq!(glfw_key_name(-1), None);
++        assert_eq!(glfw_key_name(314), None);
++    }
++
+     #[test]
+     fn mappings_sharing_the_middle_button_act_as_themselves() {
+         let middle = "key.mouse.middle";
+diff --git a/crates/horizon-client-render/src/android_controls.rs b/crates/horizon-client-render/src/android_controls.rs
+index 057753e..33440d4 100644
+--- a/crates/horizon-client-render/src/android_controls.rs
++++ b/crates/horizon-client-render/src/android_controls.rs
+@@ -35,6 +35,7 @@ pub fn set_current_hud_opacity_scale(scale: f32) {
+ }
+ 
+ pub mod custom;
++pub mod control_patch;
+ pub mod editor;
+ pub use custom::CustomButton;
+ pub use editor::{Editor, EditorDragKind, PickerStep};
+@@ -255,6 +256,8 @@ pub struct TouchControls {
+     tap_aim: Option<[f32; 2]>,
+     pending_tap: Option<bool>,
+     aspect: f32,
++    /// Physical touch surface, used to resolve responsive imported control-map expressions.
++    viewport_size: [u32; 2],
+     /// The camera cutout's strips as fractions of the surface: left, top, right, bottom.
+     safe: [f32; 4],
+     pub chat_requested: bool,
+@@ -343,6 +346,7 @@ impl Default for TouchControls {
+             tap_aim: None,
+             pending_tap: None,
+             aspect: 0.0,
++            viewport_size: [1920, 1080],
+             safe: [0.0; 4],
+             chat_requested: false,
+             settings_requested: false,
+@@ -430,7 +434,9 @@ impl TouchControls {
+     /// The surface size. The caller owns `settings`: the game and the launcher
+     /// assign them from the player's saved layout, so this never touches disk.
+     pub fn viewport(&mut self, width: u32, height: u32) {
+-        self.aspect = width.max(1) as f32 / height.max(1) as f32;
++        let (width, height) = (width.max(1), height.max(1));
++        self.aspect = width as f32 / height as f32;
++        self.viewport_size = [width, height];
+     }
+     /// How far the camera cutout reaches into the `width` x `height` surface from each edge, in
+     /// pixels (left, top, right, bottom): the controls keep out of it (#166). All 0 leaves
+@@ -733,6 +739,16 @@ impl TouchControls {
+     }
+     pub fn placement(&self, c: Control) -> layout::Placement {
+         let mut p = self.settings.placement(c);
++        if let Some(imported) = self.settings.control_patch_positions[c as usize].as_ref() {
++            let (center, size, width_ratio) = imported.resolve(self.viewport_size);
++            p.center = center;
++            p.size = size;
++            p.width_ratio = width_ratio;
++            p.height_ratio = 1.0;
++            if self.settings.left_handed {
++                p.center[0] = 1.0 - p.center[0];
++            }
++        }
+         let factory_swap = c == Control::Offhand
+             && self.settings.layouts[self.settings.mode.index()][c as usize].center == [0.80, 0.96]
+             && p.size == 0.075;
+diff --git a/crates/horizon-client-render/src/android_controls/control_patch.rs b/crates/horizon-client-render/src/android_controls/control_patch.rs
+new file mode 100644
+index 0000000..f124f5f
+--- /dev/null
++++ b/crates/horizon-client-render/src/android_controls/control_patch.rs
+@@ -0,0 +1,616 @@
++// Adapted control-map data parsing only; no Pojav/Amethyst implementation code is included.
++//! Importer for Amethyst v8 and Pojav v4 mobile-control JSON files.
++//!
++//! Control maps are data files. Expressions are parsed by this small, bounded arithmetic
++//! evaluator; they are never passed to a scripting engine or shell.
++use super::{CustomButton, layout::{Control, ControlStyle, Mode, Placement, Settings}};
++use serde::{Deserialize, Serialize};
++use serde_json::Value;
++
++const MAX_JSON_BYTES: usize = 2 * 1024 * 1024;
++const MAX_CONTROLS: usize = 64;
++const MAX_IMPORTED_BUTTONS: usize = 32;
++const MAX_EXPR_LEN: usize = 4096;
++const MAX_EXPR_DEPTH: usize = 64;
++const REFERENCE_VIEWPORT: [u32; 2] = [1920, 1080];
++
++/// The data needed to resolve a launcher control's top-left point and dimensions for a surface.
++#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
++#[serde(default)]
++pub struct ImportedPosition {
++    pub dynamic_x: String,
++    pub dynamic_y: String,
++    pub width: f32,
++    pub height: f32,
++    pub scaled_at: f32,
++    pub preferred_scale: f32,
++    pub margin: f32,
++    /// Normalized fallbacks are used only when a source expression is missing or unsupported.
++    pub fallback_x: f32,
++    pub fallback_y: f32,
++}
++impl Default for ImportedPosition {
++    fn default() -> Self {
++        Self {
++            dynamic_x: String::new(),
++            dynamic_y: String::new(),
++            width: 56.0,
++            height: 56.0,
++            scaled_at: 100.0,
++            preferred_scale: 100.0,
++            margin: 8.0,
++            fallback_x: 0.04,
++            fallback_y: 0.04,
++        }
++    }
++}
++impl ImportedPosition {
++    pub fn sanitize(&mut self) {
++        if self.dynamic_x.len() > MAX_EXPR_LEN {
++            self.dynamic_x.clear();
++        }
++        if self.dynamic_y.len() > MAX_EXPR_LEN {
++            self.dynamic_y.clear();
++        }
++        self.width = finite_clamp(self.width, 1.0, 8192.0, 56.0);
++        self.height = finite_clamp(self.height, 1.0, 8192.0, 56.0);
++        self.scaled_at = finite_clamp(self.scaled_at, 10.0, 1000.0, 100.0);
++        self.preferred_scale = finite_clamp(self.preferred_scale, 10.0, 1000.0, 100.0);
++        self.margin = finite_clamp(self.margin, 0.0, 2048.0, 8.0);
++        self.fallback_x = finite_clamp(self.fallback_x, 0.0, 1.0, 0.04);
++        self.fallback_y = finite_clamp(self.fallback_y, 0.0, 1.0, 0.04);
++    }
++
++    /// Resolve source top-left coordinates into Horizon's normalized center/size convention.
++    pub fn resolve(&self, viewport: [u32; 2]) -> ([f32; 2], f32, f32) {
++        let sw = viewport[0].max(1) as f64;
++        let sh = viewport[1].max(1) as f64;
++        let scale = (f64::from(self.preferred_scale) / f64::from(self.scaled_at))
++            .clamp(0.1, 10.0);
++        let width = (f64::from(self.width) * scale).clamp(1.0, sw * 0.95);
++        let height = (f64::from(self.height) * scale).clamp(1.0, sh * 0.95);
++        let margin = f64::from(self.margin) * scale;
++        let vars = Variables {
++            screen_width: sw,
++            screen_height: sh,
++            width,
++            height,
++            preferred_scale: f64::from(self.preferred_scale),
++            margin,
++            left: margin,
++            top: margin,
++            right: sw - margin,
++            bottom: sh - margin,
++        };
++        let x = evaluate(&self.dynamic_x, &vars)
++            .filter(|v| v.is_finite())
++            .unwrap_or(f64::from(self.fallback_x) * sw);
++        let y = evaluate(&self.dynamic_y, &vars)
++            .filter(|v| v.is_finite())
++            .unwrap_or(f64::from(self.fallback_y) * sh);
++        let center = [
++            ((x + width * 0.5) / sw).clamp(0.0, 1.0) as f32,
++            ((y + height * 0.5) / sh).clamp(0.0, 1.0) as f32,
++        ];
++        let size = (height / sh).clamp(0.045, 0.45) as f32;
++        let width_ratio = (width / height).clamp(0.4, 3.2) as f32;
++        (center, size, width_ratio)
++    }
++}
++
++#[derive(Clone, Debug)]
++struct ImportedControl {
++    button: CustomButton,
++    placement: Placement,
++    imported_position: ImportedPosition,
++    key_tokens: Vec<String>,
++}
++
++#[derive(Clone, Debug)]
++struct ImportedMap {
++    version: u64,
++    controls: Vec<ImportedControl>,
++}
++
++/// Convert a validated Amethyst/Pojav map into an app layout. `source_file` is a basename from
++/// the `control patch/` directory, never an arbitrary path.
++pub fn import_settings(
++    bytes: &[u8],
++    style: ControlStyle,
++    preset_id: &str,
++    preset_name: &str,
++    source_file: Option<&str>,
++    fingerprint: Option<String>,
++) -> Result<Settings, String> {
++    let map = parse_map(bytes)?;
++    let mut settings = Settings::default_for_style(style);
++    settings.preset_id = preset_id.to_owned();
++    settings.active_profile = preset_id.to_owned();
++    settings.preset_name = preset_name.chars().take(48).collect();
++    settings.preset_description = match style {
++        ControlStyle::Mcpe => "MCPE Default imported from control patch/default.json".into(),
++        ControlStyle::GoyControl => "Imported control map".into(),
++        ControlStyle::ControlPatch => format!("Amethyst/Pojav JSON · version {}", map.version),
++    };
++    settings.control_patch_source = source_file.map(str::to_owned);
++    settings.control_patch_fingerprint = fingerprint;
++
++    match style {
++        ControlStyle::ControlPatch => {
++            settings.custom_buttons = map
++                .controls
++                .into_iter()
++                .take(MAX_IMPORTED_BUTTONS)
++                .map(|mut control| {
++                    control.button.imported_position = Some(control.imported_position);
++                    control.button.layouts = [control.placement; 3];
++                    control.button
++                })
++                .collect();
++            for control in Control::ALL {
++                settings.button_visibility[control as usize] = 2;
++            }
++        }
++        ControlStyle::Mcpe => {
++            let mut custom = Vec::new();
++            for imported in map.controls {
++                if let Some(control) = builtin_control(&imported.key_tokens) {
++                    let index = control as usize;
++                    settings.button_visibility[index] = 1;
++                    for mode in Mode::ALL {
++                        let mut placement = settings.layouts[mode.index()][index];
++                        copy_imported_appearance(&mut placement, &imported.placement);
++                        settings.layouts[mode.index()][index] = placement;
++                    }
++                    settings.control_patch_positions[index] =
++                        Some(imported.imported_position.clone());
++                } else if custom.len() < MAX_IMPORTED_BUTTONS {
++                    custom.push(imported.button);
++                }
++            }
++            settings.custom_buttons = custom;
++        }
++        ControlStyle::GoyControl => {
++            settings.custom_buttons = map
++                .controls
++                .into_iter()
++                .take(MAX_IMPORTED_BUTTONS)
++                .map(|control| control.button)
++                .collect();
++        }
++    }
++    settings.sanitize();
++    Ok(settings)
++}
++
++fn copy_imported_appearance(target: &mut Placement, source: &Placement) {
++    target.opacity = source.opacity;
++    target.passthrough = source.passthrough;
++    target.toggleable = source.toggleable;
++    target.swipeable = source.swipeable;
++    target.visible_in_game = source.visible_in_game;
++    target.visible_in_menu = source.visible_in_menu;
++}
++
++fn builtin_control(tokens: &[String]) -> Option<Control> {
++    if tokens.len() != 1 {
++        return None;
++    }
++    Some(match tokens[0].as_str() {
++        "key.mouse.left" => Control::Attack,
++        "key.mouse.right" => Control::Use,
++        "key.keyboard.space" | "action:key.jump" => Control::Jump,
++        "key.keyboard.left.shift" | "action:key.sneak" => Control::Sneak,
++        "key.keyboard.left.control" | "action:key.sprint" => Control::Sprint,
++        "key.keyboard.e" | "action:key.inventory" => Control::Inventory,
++        "key.keyboard.t" | "action:key.chat" => Control::Chat,
++        "key.keyboard.escape" => Control::Pause,
++        "key.keyboard.f3" | "action:key.debug.overlay" => Control::Debug,
++        "key.keyboard.f5" | "action:key.togglePerspective" => Control::Perspective,
++        "key.keyboard.f" | "action:key.swapOffhand" => Control::Offhand,
++        _ => return None,
++    })
++}
++
++fn parse_map(bytes: &[u8]) -> Result<ImportedMap, String> {
++    if bytes.len() > MAX_JSON_BYTES {
++        return Err("Control map is larger than 2 MiB".into());
++    }
++    let root: Value = serde_json::from_slice(bytes).map_err(|e| format!("Invalid JSON: {e}"))?;
++    let root = root
++        .as_object()
++        .ok_or_else(|| "The control map must be a JSON object".to_owned())?;
++    let version = root
++        .get("version")
++        .and_then(Value::as_u64)
++        .ok_or_else(|| "Missing numeric `version` field".to_owned())?;
++    if !matches!(version, 4 | 8) {
++        return Err(format!("Unsupported control-map version {version}; expected Pojav v4 or Amethyst v8"));
++    }
++    let scaled_at = root
++        .get("scaledAt")
++        .and_then(number)
++        .filter(|v| *v > 0.0)
++        .unwrap_or(100.0) as f32;
++    let controls = root
++        .get("mControlDataList")
++        .and_then(Value::as_array)
++        .ok_or_else(|| "Missing `mControlDataList` array".to_owned())?;
++    let mut parsed = Vec::new();
++    for (index, item) in controls.iter().take(MAX_CONTROLS).enumerate() {
++        let Some(object) = item.as_object() else {
++            continue;
++        };
++        let width = object
++            .get("width")
++            .and_then(number)
++            .filter(|v| v.is_finite() && *v > 0.0)
++            .unwrap_or(56.0) as f32;
++        let height = object
++            .get("height")
++            .and_then(number)
++            .filter(|v| v.is_finite() && *v > 0.0)
++            .unwrap_or(width as f64) as f32;
++        let dynamic_x = object
++            .get("dynamicX")
++            .and_then(Value::as_str)
++            .unwrap_or_default()
++            .chars()
++            .take(MAX_EXPR_LEN)
++            .collect::<String>();
++        let dynamic_y = object
++            .get("dynamicY")
++            .and_then(Value::as_str)
++            .unwrap_or_default()
++            .chars()
++            .take(MAX_EXPR_LEN)
++            .collect::<String>();
++        let mut imported_position = ImportedPosition {
++            dynamic_x,
++            dynamic_y,
++            width,
++            height,
++            scaled_at,
++            fallback_x: 0.04,
++            fallback_y: 0.04,
++            ..ImportedPosition::default()
++        };
++        imported_position.sanitize();
++        let mut placement = Placement::new(0.5, 0.5, 0.08);
++        let (center, size, width_ratio) = imported_position.resolve(REFERENCE_VIEWPORT);
++        placement.center = center;
++        placement.size = size;
++        placement.width_ratio = width_ratio;
++        placement.height_ratio = 1.0;
++        placement.opacity = object
++            .get("opacity")
++            .and_then(number)
++            .map(|v| v as f32)
++            .unwrap_or(1.0);
++        placement.passthrough = boolean(object, "passThruEnabled", false);
++        placement.toggleable = boolean(object, "isToggle", false);
++        placement.swipeable = boolean(object, "isSwipeable", false);
++        placement.visible_in_game = boolean(object, "displayInGame", true);
++        placement.visible_in_menu = boolean(object, "displayInMenu", false);
++        placement.use_goy_style = true;
++        placement.button_color = color(object, "bgColor", placement.button_color);
++        placement.stroke_color = color(object, "strokeColor", placement.stroke_color);
++        placement.stroke_size = object
++            .get("strokeWidth")
++            .and_then(number)
++            .map(|v| v as f32)
++            .unwrap_or(0.0);
++        placement.roundness = object
++            .get("cornerRadius")
++            .and_then(number)
++            .map(|v| v as f32)
++            .unwrap_or(10.0);
++        placement.stroke_roundness = placement.roundness;
++        placement.sanitize();
++
++        let Some(codes) = object.get("keycodes").and_then(Value::as_array) else {
++            continue;
++        };
++        let mut tokens = Vec::new();
++        for code in codes.iter().take(4).filter_map(integer) {
++            if code == 0 {
++                continue;
++            }
++            if let Some(token) = glfw_code_token(code)
++                && !tokens.contains(&token)
++            {
++                tokens.push(token);
++            }
++        }
++        if tokens.is_empty() {
++            continue;
++        }
++        let name = object
++            .get("name")
++            .and_then(Value::as_str)
++            .unwrap_or("Button")
++            .trim();
++        let label = if name.is_empty() { format!("Button {}", index + 1) } else { name.chars().take(40).collect() };
++        let mut button = CustomButton::new(tokens[0].clone(), index);
++        button.key = tokens[0].clone();
++        button.second_key = tokens.get(1).cloned().unwrap_or_default();
++        button.third_key = tokens.get(2).cloned().unwrap_or_default();
++        button.fourth_key = tokens.get(3).cloned().unwrap_or_default();
++        button.custom_label = label;
++        button.always_visible = !boolean(object, "isHideable", false);
++        button.imported_position = Some(imported_position.clone());
++        button.layouts = [placement; 3];
++        parsed.push(ImportedControl {
++            button,
++            placement,
++            imported_position,
++            key_tokens: tokens,
++        });
++    }
++    if parsed.is_empty() {
++        return Err("No supported controls were found in `mControlDataList`".into());
++    }
++    Ok(ImportedMap { version, controls: parsed })
++}
++
++fn glfw_code_token(code: i64) -> Option<String> {
++    match code {
++        -1 => Some("mouse.keyboard".into()),
++        -2 => Some("action:key.toggleGui".into()),
++        -3 => Some("key.mouse.left".into()),
++        -4 => Some("key.mouse.right".into()),
++        -5 => Some("mouse.virtual.toggle".into()),
++        _ => horizon_client_input::keybinds::glfw_key_name(i32::try_from(code).ok()?)
++            .map(str::to_owned),
++    }
++}
++
++fn boolean(object: &serde_json::Map<String, Value>, key: &str, default: bool) -> bool {
++    object.get(key).and_then(Value::as_bool).unwrap_or(default)
++}
++fn number(value: &Value) -> Option<f64> {
++    value.as_f64()
++}
++fn integer(value: &Value) -> Option<i64> {
++    value.as_i64().or_else(|| {
++        value.as_f64().filter(|v| v.is_finite() && v.fract() == 0.0).map(|v| v as i64)
++    })
++}
++fn color(object: &serde_json::Map<String, Value>, key: &str, default: u32) -> u32 {
++    object
++        .get(key)
++        .and_then(integer)
++        .map(|value| value as u32)
++        .unwrap_or(default)
++}
++fn finite_clamp(value: f32, min: f32, max: f32, default: f32) -> f32 {
++    if value.is_finite() { value.clamp(min, max) } else { default }
++}
++
++#[derive(Clone, Copy)]
++struct Variables {
++    screen_width: f64,
++    screen_height: f64,
++    width: f64,
++    height: f64,
++    preferred_scale: f64,
++    margin: f64,
++    left: f64,
++    top: f64,
++    right: f64,
++    bottom: f64,
++}
++impl Variables {
++    fn get(self, name: &str) -> Option<f64> {
++        Some(match name {
++            "screen_width" => self.screen_width,
++            "screen_height" => self.screen_height,
++            "width" => self.width,
++            "height" => self.height,
++            "preferred_scale" => self.preferred_scale,
++            "margin" => self.margin,
++            "left" => self.left,
++            "top" => self.top,
++            "right" => self.right,
++            "bottom" => self.bottom,
++            _ => return None,
++        })
++    }
++}
++
++fn evaluate(expression: &str, variables: &Variables) -> Option<f64> {
++    if expression.is_empty() || expression.len() > MAX_EXPR_LEN || !expression.is_ascii() {
++        return None;
++    }
++    let mut parser = ExprParser { bytes: expression.as_bytes(), at: 0, depth: 0, variables };
++    let value = parser.sum()?;
++    parser.skip_space();
++    (parser.at == parser.bytes.len() && value.is_finite()).then_some(value)
++}
++
++struct ExprParser<'a> {
++    bytes: &'a [u8],
++    at: usize,
++    depth: usize,
++    variables: &'a Variables,
++}
++impl ExprParser<'_> {
++    fn skip_space(&mut self) {
++        while self.bytes.get(self.at).is_some_and(u8::is_ascii_whitespace) {
++            self.at += 1;
++        }
++    }
++    fn take(&mut self, byte: u8) -> bool {
++        self.skip_space();
++        if self.bytes.get(self.at) == Some(&byte) {
++            self.at += 1;
++            true
++        } else {
++            false
++        }
++    }
++    fn nested<T>(&mut self, parse: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
++        if self.depth >= MAX_EXPR_DEPTH {
++            return None;
++        }
++        self.depth += 1;
++        let value = parse(self);
++        self.depth -= 1;
++        value
++    }
++    fn sum(&mut self) -> Option<f64> {
++        let mut value = self.product()?;
++        loop {
++            if self.take(b'+') {
++                value += self.product()?;
++            } else if self.take(b'-') {
++                value -= self.product()?;
++            } else {
++                break;
++            }
++        }
++        value.is_finite().then_some(value)
++    }
++    fn product(&mut self) -> Option<f64> {
++        let mut value = self.unary()?;
++        loop {
++            if self.take(b'*') {
++                value *= self.unary()?;
++            } else if self.take(b'/') {
++                let divisor = self.unary()?;
++                if divisor == 0.0 { return None; }
++                value /= divisor;
++            } else {
++                break;
++            }
++        }
++        value.is_finite().then_some(value)
++    }
++    fn unary(&mut self) -> Option<f64> {
++        if self.take(b'+') {
++            return self.nested(Self::unary);
++        }
++        if self.take(b'-') {
++            return self.nested(|p| p.unary()).map(|v| -v);
++        }
++        self.power()
++    }
++    fn power(&mut self) -> Option<f64> {
++        let base = self.primary()?;
++        if self.take(b'^') {
++            let exponent = self.nested(Self::unary)?;
++            return base.powf(exponent).is_finite().then_some(base.powf(exponent));
++        }
++        Some(base)
++    }
++    fn primary(&mut self) -> Option<f64> {
++        self.skip_space();
++        if self.take(b'(') {
++            let value = self.nested(Self::sum)?;
++            if !self.take(b')') { return None; }
++            return Some(value);
++        }
++        if self.bytes.get(self.at) == Some(&b'$') && self.bytes.get(self.at + 1) == Some(&b'{') {
++            self.at += 2;
++            let start = self.at;
++            while self.bytes.get(self.at).is_some_and(|b| *b != b'}') { self.at += 1; }
++            if self.bytes.get(self.at) != Some(&b'}') { return None; }
++            let name = std::str::from_utf8(&self.bytes[start..self.at]).ok()?;
++            self.at += 1;
++            return self.variables.get(name);
++        }
++        if self.bytes.get(self.at).is_some_and(|b| b.is_ascii_digit() || *b == b'.') {
++            return self.numeric_literal();
++        }
++        if self.bytes.get(self.at).is_some_and(u8::is_ascii_alphabetic) {
++            let start = self.at;
++            while self.bytes.get(self.at).is_some_and(u8::is_ascii_alphabetic) { self.at += 1; }
++            let ident = std::str::from_utf8(&self.bytes[start..self.at]).ok()?;
++            if !self.take(b'(') { return self.variables.get(ident); }
++            let first = self.nested(Self::sum)?;
++            let second = if self.take(b',') { Some(self.nested(Self::sum)?) } else { None };
++            if !self.take(b')') { return None; }
++            return match (ident, first, second) {
++                ("abs", x, None) => Some(x.abs()),
++                ("px", x, None) => Some(x),
++                ("min", x, Some(y)) => Some(x.min(y)),
++                ("max", x, Some(y)) => Some(x.max(y)),
++                ("sqrt", x, None) if x >= 0.0 => Some(x.sqrt()),
++                ("floor", x, None) => Some(x.floor()),
++                ("ceil", x, None) => Some(x.ceil()),
++                ("round", x, None) => Some(x.round()),
++                ("pow", x, Some(y)) => Some(x.powf(y)),
++                _ => None,
++            };
++        }
++        None
++    }
++    fn numeric_literal(&mut self) -> Option<f64> {
++        let start = self.at;
++        let mut exponent_seen = false;
++        while let Some(byte) = self.bytes.get(self.at).copied() {
++            if byte.is_ascii_digit() || byte == b'.' {
++                self.at += 1;
++            } else if matches!(byte, b'e' | b'E') && !exponent_seen {
++                exponent_seen = true;
++                self.at += 1;
++                if matches!(self.bytes.get(self.at), Some(b'+') | Some(b'-')) { self.at += 1; }
++            } else {
++                break;
++            }
++        }
++        std::str::from_utf8(&self.bytes[start..self.at]).ok()?.parse().ok()
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn parses_both_supported_versions_and_four_keycodes() {
++        let json = br#"{"version":4,"scaledAt":100,"mControlDataList":[{"name":"W+Space","width":50,"height":50,"dynamicX":"${margin} + ${width}","dynamicY":"${screen_height} - ${height} - ${margin}","opacity":0.5,"isToggle":true,"keycodes":[87,32,0,0]}],"mDrawerDataList":[]}"#;
++        let settings = import_settings(json, ControlStyle::ControlPatch, "patch-test", "Test", Some("test.json"), None).unwrap();
++        assert_eq!(settings.custom_buttons.len(), 1);
++        let button = &settings.custom_buttons[0];
++        assert_eq!(button.key, "key.keyboard.w");
++        assert_eq!(button.second_key, "key.keyboard.space");
++        assert!(button.layouts[0].toggleable);
++        assert!(button.imported_position.is_some());
++    }
++
++    #[test]
++    fn expression_parser_handles_amethyst_polynomials_and_pojav_variables() {
++        let vars = Variables {
++            screen_width: 2340.0,
++            screen_height: 1080.0,
++            width: 50.0,
++            height: 70.0,
++            preferred_scale: 100.0,
++            margin: 8.0,
++            left: 8.0,
++            top: 8.0,
++            right: 2332.0,
++            bottom: 1072.0,
++        };
++        let x = evaluate("1 * ${screen_width} - ${width} - px(50.6)", &vars).unwrap();
++        assert!((x - 2239.4).abs() < 0.001);
++        let y = evaluate("${screen_height} - ${height} * 2 - (6.17*(10^-12) * (${screen_height}^4))", &vars).unwrap();
++        assert!(y.is_finite());
++        assert_eq!(evaluate("${bottom} - ${margin}", &vars), Some(1064.0));
++    }
++
++    #[test]
++    fn glfw_negative_codes_have_explicit_non_keyboard_meanings() {
++        for (code, expected) in [
++            (-1, "mouse.keyboard"),
++            (-2, "action:key.toggleGui"),
++            (-3, "key.mouse.left"),
++            (-4, "key.mouse.right"),
++            (-5, "mouse.virtual.toggle"),
++        ] {
++            assert_eq!(glfw_code_token(code).as_deref(), Some(expected));
++        }
++        assert_eq!(glfw_code_token(-6), None);
++    }
++}
+diff --git a/crates/horizon-client-render/src/android_controls/custom.rs b/crates/horizon-client-render/src/android_controls/custom.rs
+index 9771ebb..9acdd82 100644
+--- a/crates/horizon-client-render/src/android_controls/custom.rs
++++ b/crates/horizon-client-render/src/android_controls/custom.rs
+@@ -4,6 +4,7 @@
+ //! User-added keys share drawing/hit geometry and retain per-finger ownership.
+ use super::*;
+ use layout::Placement;
++use super::control_patch::ImportedPosition;
+ use serde::{Deserialize, Serialize};
+ #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+ pub struct CustomButton {
+@@ -12,6 +13,12 @@ pub struct CustomButton {
+     pub second_key: String,
+     #[serde(default)]
+     pub third_key: String,
++    /// Launcher-imported control maps can bind up to four simultaneous keys.
++    #[serde(default)]
++    pub fourth_key: String,
++    /// Imported launcher formula for responsive position and dimensions.
++    #[serde(default)]
++    pub imported_position: Option<ImportedPosition>,
+     #[serde(default)]
+     pub custom_label: String,
+     #[serde(default)]
+@@ -24,6 +31,8 @@ impl CustomButton {
+             key,
+             second_key: String::new(),
+             third_key: String::new(),
++            fourth_key: String::new(),
++            imported_position: None,
+             custom_label: String::new(),
+             always_visible: false,
+             layouts: [Placement::new(
+@@ -65,12 +74,14 @@ impl CustomButton {
+         self.key = token;
+         self.second_key.clear();
+         self.third_key.clear();
++        self.fourth_key.clear();
+     }
+     pub fn event_slot(&self, slot: usize) -> &str {
+         match slot {
+             0 => &self.key,
+             1 => &self.second_key,
+-            _ => &self.third_key,
++            2 => &self.third_key,
++            _ => &self.fourth_key,
+         }
+     }
+     pub fn set_event_slot(&mut self, slot: usize, token: String) {
+@@ -92,7 +103,7 @@ impl CustomButton {
+                     self.second_key = token;
+                 }
+             }
+-            _ => {
++            2 => {
+                 if (self.key.is_empty() || self.key == "key.keyboard.unknown")
+                     && !token.is_empty()
+                     && token != "key.keyboard.unknown"
+@@ -102,11 +113,26 @@ impl CustomButton {
+                     self.third_key = token;
+                 }
+             }
++            _ => {
++                if (self.key.is_empty() || self.key == "key.keyboard.unknown")
++                    && !token.is_empty()
++                    && token != "key.keyboard.unknown"
++                {
++                    self.key = token;
++                } else {
++                    self.fourth_key = token;
++                }
++            }
+         }
+     }
+     pub fn active_tokens(&self) -> Vec<String> {
+         let mut out = Vec::new();
+-        for t in [&self.key, &self.second_key, &self.third_key] {
++        for t in [
++            &self.key,
++            &self.second_key,
++            &self.third_key,
++            &self.fourth_key,
++        ] {
+             if !t.is_empty()
+                 && t != "key.keyboard.unknown"
+                 && Self::valid_token(t)
+@@ -277,11 +303,55 @@ impl TouchControls {
+             return Placement::new(0.5, 0.5, 0.105);
+         };
+         let mut p = btn.layouts[self.settings.mode.index()];
++        if let Some(imported) = &btn.imported_position {
++            let (center, size, width_ratio) = imported.resolve(self.viewport_size);
++            p.center = center;
++            p.size = size;
++            p.width_ratio = width_ratio;
++            p.height_ratio = 1.0;
++        }
+         if self.settings.left_handed {
+             p.center[0] = 1.0 - p.center[0];
+         }
+         self.fit_placement(p)
+     }
++    /// Freeze an imported formula at the current viewport before a player moves or resizes it in
++    /// the editor. The source JSON stays read-only; saving as a new preset keeps these baked values.
++    pub fn detach_imported_control_position(&mut self, control: Control) -> bool {
++        let index = control as usize;
++        let viewport = self.viewport_size;
++        let Some(imported) = self.settings.control_patch_positions[index].take() else {
++            return false;
++        };
++        let (center, size, width_ratio) = imported.resolve(viewport);
++        for mode in layout::Mode::ALL {
++            let slot = self.settings.slot_in_mode(control, mode);
++            let placement = &mut self.settings.layouts[mode.index()][slot];
++            placement.center = center;
++            placement.size = size;
++            placement.width_ratio = width_ratio;
++            placement.height_ratio = 1.0;
++        }
++        true
++    }
++    /// The custom-button counterpart of [`Self::detach_imported_control_position`].
++    pub fn detach_imported_custom_position(&mut self, index: usize) -> bool {
++        let viewport = self.viewport_size;
++        let Some(button) = self.settings.custom_buttons.get_mut(index) else {
++            return false;
++        };
++        let Some(imported) = button.imported_position.take() else {
++            return false;
++        };
++        let (center, size, width_ratio) = imported.resolve(viewport);
++        for placement in &mut button.layouts {
++            placement.center = center;
++            placement.size = size;
++            placement.width_ratio = width_ratio;
++            placement.height_ratio = 1.0;
++        }
++        true
++    }
+     pub fn custom_visible_for_state(&self, index: usize, in_menu: bool) -> bool {
+         if index >= self.settings.custom_buttons.len() {
+             return false;
+@@ -335,7 +405,7 @@ impl TouchControls {
+                     let mut extra_tokens = Vec::new();
+                     for btn in &self.settings.custom_buttons {
+                         if btn.key == key {
+-                            for extra in [&btn.second_key, &btn.third_key] {
++                            for extra in [&btn.second_key, &btn.third_key, &btn.fourth_key] {
+                                 if !extra.is_empty()
+                                     && CustomButton::valid_token(extra)
+                                     && extra != "key.keyboard.unknown"
+@@ -379,13 +449,14 @@ impl TouchControls {
+                 let key = btn.key.clone();
+                 let second_key = btn.second_key.clone();
+                 let third_key = btn.third_key.clone();
++                let fourth_key = btn.fourth_key.clone();
+                 if key != "key.keyboard.unknown"
+                     && !self.custom_fingers.values().any(|k| *k == key)
+                     && !self.latched_custom.contains(&key)
+                 {
+                     self.custom_fingers.insert(id, key.clone());
+                     self.custom_events.push((key, true));
+-                    for extra in [second_key, third_key] {
++                    for extra in [second_key, third_key, fourth_key] {
+                         if !extra.is_empty()
+                             && CustomButton::valid_token(&extra)
+                             && extra != "key.keyboard.unknown"
+@@ -469,7 +540,11 @@ impl TouchControls {
+                     && (self.custom_fingers.values().any(|k| *k == btn.key)
+                         || self.latched_custom.contains(&btn.key))
+             })
+-            .flat_map(|btn| [btn.second_key.as_str(), btn.third_key.as_str()])
++            .flat_map(|btn| [
++                btn.second_key.as_str(),
++                btn.third_key.as_str(),
++                btn.fourth_key.as_str(),
++            ])
+             .filter(|t| {
+                 !t.is_empty() && *t != "key.keyboard.unknown" && CustomButton::valid_token(t)
+             });
+@@ -495,8 +570,9 @@ impl TouchControls {
+             if keys.contains(&btn.key)
+                 || (!btn.second_key.is_empty() && keys.contains(&btn.second_key))
+                 || (!btn.third_key.is_empty() && keys.contains(&btn.third_key))
++                || (!btn.fourth_key.is_empty() && keys.contains(&btn.fourth_key))
+             {
+-                for extra in [&btn.key, &btn.second_key, &btn.third_key] {
++                for extra in [&btn.key, &btn.second_key, &btn.third_key, &btn.fourth_key] {
+                     if !extra.is_empty()
+                         && CustomButton::valid_token(extra)
+                         && extra != "key.keyboard.unknown"
+diff --git a/crates/horizon-client-render/src/android_controls/editor.rs b/crates/horizon-client-render/src/android_controls/editor.rs
+index b08a591..d7e0df9 100644
+--- a/crates/horizon-client-render/src/android_controls/editor.rs
++++ b/crates/horizon-client-render/src/android_controls/editor.rs
+@@ -7,6 +7,8 @@ use super::*;
+ pub enum EditorDragKind {
+     Move {
+         offset: [f32; 2],
++        start_point: [f32; 2],
++        moved: bool,
+     },
+     Resize {
+         mask: u8,
+@@ -33,7 +35,7 @@ pub enum EditorDragKind {
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub enum PickerStep {
+     None,
+-    /// Step 1: Ask user whether to bind a Keyboard Key or Mouse/Game Action for event slot 0..=2.
++    /// Step 1: Ask user whether to bind a Keyboard Key or Mouse/Game Action for event slot 0..=3.
+     AskInputType {
+         event_slot: usize,
+     },
+diff --git a/crates/horizon-client-render/src/android_controls/layout.rs b/crates/horizon-client-render/src/android_controls/layout.rs
+index fe7af0b..d5a7381 100644
+--- a/crates/horizon-client-render/src/android_controls/layout.rs
++++ b/crates/horizon-client-render/src/android_controls/layout.rs
+@@ -126,43 +126,74 @@ pub enum ControlStyle {
+     /// Classic Bedrock look: every built-in control in the MCPE style.
+     #[default]
+     Mcpe,
+-    /// GoyControl style (customizable static buttons, custom joystick, up to 3 events, no icons).
++    /// GoyControl style (customizable static buttons, custom joystick, up to 4 events, no icons).
+     GoyControl,
++    /// A layout imported from an Amethyst/Pojav-compatible JSON control map.
++    ControlPatch,
+ }
+ impl ControlStyle {
+     pub fn label(self) -> &'static str {
+         match self {
+             Self::Mcpe => "MCPE (Default)",
+             Self::GoyControl => "GoyControl",
++            Self::ControlPatch => "Control Patch",
+         }
+     }
+     pub fn subtitle(self) -> &'static str {
+         match self {
+             Self::Mcpe => "Vanilla touch controls",
+             Self::GoyControl => "Custom layout with more options",
++            Self::ControlPatch => "Import an Amethyst/Pojav JSON layout",
+         }
+     }
+     pub fn section_title(self) -> &'static str {
+         match self {
+             Self::Mcpe => "MCPE Controls",
+             Self::GoyControl => "GoyControl Controls",
++            Self::ControlPatch => "Control Patch",
+         }
+     }
+     pub fn storage_subdir(self) -> &'static str {
+         match self {
+             Self::Mcpe => "controls/mcpe",
+             Self::GoyControl => "controls/goycontrol",
++            Self::ControlPatch => "controls/control-patch",
++        }
++    }
++    pub fn next(self) -> Self {
++        match self {
++            Self::Mcpe => Self::GoyControl,
++            Self::GoyControl => Self::ControlPatch,
++            Self::ControlPatch => Self::Mcpe,
+         }
+     }
+ }
+ 
+ #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(default)]
+ pub struct PresetMeta {
+     pub id: String,
+     pub name: String,
+     pub description: String,
+     pub system: ControlStyle,
+     pub is_default: bool,
++    /// Read-only JSON files discovered in the player's `control patch/` folder.
++    pub is_imported: bool,
++    /// Original file basename for imported layouts, if any.
++    pub source_file: Option<String>,
++}
++impl Default for PresetMeta {
++    fn default() -> Self {
++        Self {
++            id: String::new(),
++            name: String::new(),
++            description: String::new(),
++            system: ControlStyle::Mcpe,
++            is_default: false,
++            is_imported: false,
++            source_file: None,
++        }
++    }
+ }
+ 
+ #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+@@ -530,6 +561,9 @@ pub struct Settings {
+     pub circle_size: f32,
+     pub button_scale: f32,
+     pub custom_buttons: Vec<super::CustomButton>,
++    /// Dynamic position formulas for imported controls mapped onto native MCPE buttons.
++    #[serde(default = "default_control_patch_positions")]
++    pub control_patch_positions: [Option<super::control_patch::ImportedPosition>; 21],
+     pub analog_movement: bool,
+     pub sprint_button: bool,
+     pub sprint_toggle: bool,
+@@ -636,6 +670,14 @@ pub struct Settings {
+     pub active_mcpe_preset: String,
+     #[serde(default = "default_profile_name")]
+     pub active_goy_preset: String,
++    #[serde(default = "default_profile_name")]
++    pub active_control_patch_preset: String,
++    /// Source filename for a layout imported from `control patch/`; the source is never edited.
++    #[serde(default)]
++    pub control_patch_source: Option<String>,
++    /// Fingerprint of the external `default.json` applied to the protected MCPE Default.
++    #[serde(default)]
++    pub control_patch_fingerprint: Option<String>,
+     #[serde(default)]
+     pub control_style: ControlStyle,
+     #[serde(default)]
+@@ -700,6 +742,9 @@ fn default_drawer_size() -> f32 {
+ fn default_profile_name() -> String {
+     "default".into()
+ }
++fn default_control_patch_positions() -> [Option<super::control_patch::ImportedPosition>; 21] {
++    std::array::from_fn(|_| None)
++}
+ fn default_preset_display_name() -> String {
+     "Default".into()
+ }
+@@ -721,6 +766,42 @@ fn default_pointer_scale() -> f32 {
+ fn default_res_scale() -> u32 {
+     100
+ }
++
++fn control_patch_fingerprint(bytes: &[u8]) -> String {
++    let mut hash = 0xcbf29ce484222325u64;
++    for byte in bytes {
++        hash ^= u64::from(*byte);
++        hash = hash.wrapping_mul(0x100000001b3);
++    }
++    format!("{hash:016x}")
++}
++
++fn control_patch_import_id(file_name: &str) -> String {
++    let hash = control_patch_fingerprint(file_name.as_bytes());
++    format!("patch-{hash}")
++}
++
++fn find_control_patch_file(
++    game_home: &std::path::Path,
++    id: &str,
++) -> Option<(std::path::PathBuf, String)> {
++    let wanted = Settings::sanitize_profile_name(id);
++    let dir = game_home.join("control patch");
++    let mut entries: Vec<_> = std::fs::read_dir(dir)
++        .ok()?
++        .flatten()
++        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
++        .collect();
++    entries.sort_by_key(|entry| entry.file_name());
++    entries.into_iter().find_map(|entry| {
++        let file_name = entry.file_name().to_string_lossy().into_owned();
++        (file_name.to_ascii_lowercase().ends_with(".json")
++            && !file_name.eq_ignore_ascii_case("default.json")
++            && control_patch_import_id(&file_name) == wanted)
++            .then(|| (entry.path(), file_name))
++    })
++}
++
+ // Append new buttons without resetting a player's existing ten-button layout.
+ fn deserialize_layouts<'de, D: serde::Deserializer<'de>>(
+     deserializer: D,
+@@ -828,6 +909,7 @@ impl Default for Settings {
+             circle_size: 32.0,
+             button_scale: 1.0,
+             custom_buttons: Vec::new(),
++            control_patch_positions: default_control_patch_positions(),
+             analog_movement: false,
+             sprint_button: true,
+             sprint_toggle: true,
+@@ -876,6 +958,9 @@ impl Default for Settings {
+             preset_description: default_mcpe_preset_desc(),
+             active_mcpe_preset: default_profile_name(),
+             active_goy_preset: default_profile_name(),
++            active_control_patch_preset: default_profile_name(),
++            control_patch_source: None,
++            control_patch_fingerprint: None,
+             control_style: ControlStyle::Mcpe,
+             joystick_style: JoystickStyle::default(),
+             floating_menu_pos: default_floating_pos(),
+@@ -916,6 +1001,19 @@ impl Settings {
+         match style {
+             ControlStyle::Mcpe => Self::default_mcpe(),
+             ControlStyle::GoyControl => Self::default_goycontrol(),
++            ControlStyle::ControlPatch => {
++                let mut s = Self {
++                    control_style: ControlStyle::ControlPatch,
++                    preset_name: "Control Patch".into(),
++                    preset_description: "Choose an Amethyst/Pojav JSON file from control patch/".into(),
++                    ..Self::default()
++                };
++                for c in Control::ALL {
++                    s.button_visibility[c as usize] = 2;
++                }
++                s.sanitize();
++                s
++            }
+         }
+     }
+ 
+@@ -934,12 +1032,17 @@ impl Settings {
+         let id = match style {
+             ControlStyle::Mcpe => self.active_mcpe_preset.as_str(),
+             ControlStyle::GoyControl => self.active_goy_preset.as_str(),
++            ControlStyle::ControlPatch => self.active_control_patch_preset.as_str(),
+         };
+         if id.trim().is_empty() { "default" } else { id }
+     }
+ 
+     pub fn load() -> Self {
+-        Self::load_from(std::path::Path::new("horizon-touch.json"))
++        let home = std::path::Path::new(".");
++        Self::ensure_system_storage(home, ControlStyle::Mcpe);
++        Self::ensure_system_storage(home, ControlStyle::GoyControl);
++        Self::ensure_system_storage(home, ControlStyle::ControlPatch);
++        Self::load_from(&home.join("horizon-touch.json"))
+     }
+     pub fn load_from(path: &std::path::Path) -> Self {
+         let mut s: Self = std::fs::read(path)
+@@ -1031,7 +1134,9 @@ impl Settings {
+             self.crosshair_gestures = true;
+         }
+         if self.control_style == ControlStyle::Mcpe {
+-            if self.is_default_preset() {
++            if self.is_default_preset()
++                && self.control_patch_positions[Control::Attack as usize].is_none()
++            {
+                 for row in &mut self.layouts {
+                     row[Control::Attack as usize].passthrough = true;
+                 }
+@@ -1134,15 +1239,23 @@ impl Settings {
+             .retain(|b| super::CustomButton::valid_token(&b.key) || !b.active_tokens().is_empty());
+         let is_mcpe = self.control_style == ControlStyle::Mcpe;
+         for button in &mut self.custom_buttons {
+-            if is_mcpe {
+-                // Enforce strict single-binding exclusivity in MCPE mode (Keyboard OR Mouse)
++            if is_mcpe && button.imported_position.is_none() {
++                // Enforce strict single-binding exclusivity for native MCPE additions. Imported
++                // control maps keep all four launcher keycode slots.
+                 button.second_key.clear();
+                 button.third_key.clear();
++                button.fourth_key.clear();
++            }
++            if let Some(position) = &mut button.imported_position {
++                position.sanitize();
+             }
+             for p in &mut button.layouts {
+                 p.sanitize();
+             }
+         }
++        for position in self.control_patch_positions.iter_mut().flatten() {
++            position.sanitize();
++        }
+         if self.active_profile.trim().is_empty() {
+             self.active_profile = default_profile_name();
+         }
+@@ -1164,6 +1277,12 @@ impl Settings {
+         } else {
+             self.active_goy_preset = Self::sanitize_profile_name(&self.active_goy_preset);
+         }
++        if self.active_control_patch_preset.trim().is_empty() {
++            self.active_control_patch_preset = default_profile_name();
++        } else {
++            self.active_control_patch_preset =
++                Self::sanitize_profile_name(&self.active_control_patch_preset);
++        }
+         if self.preset_id == "default" {
+             self.preset_name = "Default".into();
+             if self.preset_description.trim().is_empty()
+@@ -1175,6 +1294,9 @@ impl Settings {
+                 self.preset_description = match self.control_style {
+                     ControlStyle::Mcpe => default_mcpe_preset_desc(),
+                     ControlStyle::GoyControl => default_goy_preset_desc(),
++                    ControlStyle::ControlPatch => {
++                        "Choose a JSON layout from control patch/".into()
++                    }
+                 };
+             }
+         } else if self.preset_name.trim().is_empty()
+@@ -1200,7 +1322,7 @@ impl Settings {
+     }
+     pub fn save(&self) -> std::io::Result<()> {
+         let home = std::path::Path::new(".");
+-        if !self.is_default_preset() {
++        if !self.is_default_preset() && self.control_patch_source.is_none() {
+             let _ = self.save_profile(home, &self.preset_id);
+         } else {
+             Self::ensure_system_storage(home, self.control_style);
+@@ -1237,22 +1359,75 @@ impl Settings {
+         }
+     }
+ 
+-    /// Ensures the independent storage directory for `style` (`controls/mcpe` or
+-    /// `controls/goycontrol`) exists, guarantees its protected `default.json` is intact,
+-    /// and migrates any legacy user profiles from `controlmap/` that match `style`.
++    /// Ensures independent control-system storage and migrates legacy user profiles. A valid
++    /// `control patch/default.json` is imported into the protected MCPE Default only when its
++    /// contents change; external files are never modified.
+     pub fn ensure_system_storage(game_home: &std::path::Path, style: ControlStyle) {
+         let sys_dir = Self::system_dir(game_home, style);
+         let _ = std::fs::create_dir_all(&sys_dir);
++        if style == ControlStyle::ControlPatch {
++            let _ = std::fs::create_dir_all(game_home.join("control patch"));
++        }
+         let default_path = sys_dir.join("default.json");
+-        let needs_default = !default_path.is_file()
+-            || std::fs::read(&default_path)
++        let existing_default = std::fs::read(&default_path)
++            .ok()
++            .and_then(|bytes| serde_json::from_slice::<Self>(&bytes).ok());
++        let needs_default = existing_default
++            .as_ref()
++            .is_none_or(|settings| settings.control_style != style || settings.preset_id != "default");
++
++        let mut imported_default = None;
++        if style == ControlStyle::Mcpe {
++            let source = game_home.join("control patch").join("default.json");
++            if let Ok(bytes) = std::fs::read(&source) {
++                let fingerprint = control_patch_fingerprint(&bytes);
++                let unchanged = existing_default
++                    .as_ref()
++                    .and_then(|settings| settings.control_patch_fingerprint.as_deref())
++                    == Some(fingerprint.as_str());
++                if !unchanged || needs_default {
++                    match super::control_patch::import_settings(
++                        &bytes,
++                        ControlStyle::Mcpe,
++                        "default",
++                        "Default",
++                        Some("default.json"),
++                        Some(fingerprint.clone()),
++                    ) {
++                        Ok(settings) => imported_default = Some((settings, fingerprint)),
++                        Err(error) => log::warn!("Ignoring control patch/default.json: {error}"),
++                    }
++                }
++            }
++        }
++
++        if let Some((mut imported, fingerprint)) = imported_default {
++            let _ = imported.save_to(&default_path);
++            let active_path = game_home.join("horizon-touch.json");
++            if let Ok(mut active) = std::fs::read(&active_path)
+                 .ok()
+-                .and_then(|b| serde_json::from_slice::<Self>(&b).ok())
+-                .is_none_or(|s| s.control_style != style || s.preset_id != "default");
+-        if needs_default {
++                .and_then(|bytes| serde_json::from_slice::<Self>(&bytes).ok())
++                .ok_or(())
++                && active.control_style == ControlStyle::Mcpe
++                && active.is_default_preset()
++                && active.control_patch_fingerprint.as_deref() != Some(fingerprint.as_str())
++            {
++                active.layouts = imported.layouts;
++                active.custom_buttons = imported.custom_buttons;
++                active.button_visibility = imported.button_visibility;
++                active.control_patch_positions = imported.control_patch_positions;
++                active.control_patch_source = Some("default.json".into());
++                active.control_patch_fingerprint = Some(fingerprint);
++                active.preset_name = "Default".into();
++                active.preset_description = imported.preset_description;
++                active.sanitize();
++                let _ = active.save_to(&active_path);
++            }
++        } else if needs_default {
+             let def = Self::default_for_style(style);
+             let _ = def.save_to(&default_path);
+         }
++
+         // Migrate legacy user profiles from `controlmap/` into the matching system directory once.
+         let legacy_dir = game_home.join("controlmap");
+         if legacy_dir.is_dir() {
+@@ -1295,13 +1470,13 @@ impl Settings {
+         }
+     }
+ 
+-    /// Lists all presets belonging to `style` (`MCPE` or `GoyControl` independently).
+-    /// Always includes the protected `Default` preset first, followed by user-created presets.
++    /// Lists the protected Default, Horizon presets, and valid external JSON maps for a system.
+     pub fn list_presets(game_home: &std::path::Path, style: ControlStyle) -> Vec<PresetMeta> {
+         Self::ensure_system_storage(game_home, style);
+         let default_desc = match style {
+             ControlStyle::Mcpe => default_mcpe_preset_desc(),
+             ControlStyle::GoyControl => default_goy_preset_desc(),
++            ControlStyle::ControlPatch => "Choose a JSON layout from control patch/".into(),
+         };
+         let mut out = vec![PresetMeta {
+             id: "default".into(),
+@@ -1309,6 +1484,8 @@ impl Settings {
+             description: default_desc,
+             system: style,
+             is_default: true,
++            is_imported: false,
++            source_file: None,
+         }];
+         let dir = Self::system_dir(game_home, style);
+         let mut user_presets = Vec::new();
+@@ -1326,6 +1503,7 @@ impl Settings {
+             }
+             if let Ok(bytes) = std::fs::read(entry.path())
+                 && let Ok(parsed) = serde_json::from_slice::<Self>(&bytes)
++                && parsed.control_style == style
+             {
+                 let name =
+                     if parsed.preset_name.trim().is_empty() || parsed.preset_name == "Default" {
+@@ -1344,23 +1522,80 @@ impl Settings {
+                     description,
+                     system: style,
+                     is_default: false,
++                    is_imported: false,
++                    source_file: None,
+                 });
+             }
+         }
+-        user_presets.sort_by_key(|a| a.name.to_lowercase());
++        if style == ControlStyle::ControlPatch {
++            let source_dir = game_home.join("control patch");
++            let mut files: Vec<_> = std::fs::read_dir(source_dir)
++                .into_iter()
++                .flatten()
++                .flatten()
++                .filter(|entry| entry.file_type().is_ok_and(|t| t.is_file()))
++                .collect();
++            files.sort_by_key(|entry| entry.file_name());
++            for entry in files {
++                let file_name = entry.file_name().to_string_lossy().into_owned();
++                if !file_name.to_ascii_lowercase().ends_with(".json")
++                    || file_name.eq_ignore_ascii_case("default.json")
++                {
++                    continue;
++                }
++                let Some(stem) = std::path::Path::new(&file_name)
++                    .file_stem()
++                    .and_then(|value| value.to_str())
++                else {
++                    continue;
++                };
++                let Ok(bytes) = std::fs::read(entry.path()) else {
++                    continue;
++                };
++                let id = control_patch_import_id(&file_name);
++                if let Ok(parsed) = super::control_patch::import_settings(
++                    &bytes,
++                    style,
++                    &id,
++                    stem,
++                    Some(&file_name),
++                    None,
++                ) {
++                    user_presets.push(PresetMeta {
++                        id,
++                        name: stem.chars().take(48).collect(),
++                        description: parsed.preset_description,
++                        system: style,
++                        is_default: false,
++                        is_imported: true,
++                        source_file: Some(file_name),
++                    });
++                }
++            }
++        }
++        user_presets.sort_by_key(|preset| preset.name.to_lowercase());
+         user_presets.dedup_by(|a, b| a.id == b.id);
+         out.extend(user_presets);
+         out
+     }
+ 
+-    /// Loads a preset for a specific control system (`MCPE` or `GoyControl`).
+-    /// Loading `"default"` always returns the protected factory Default for that system.
++    /// Loads a protected factory Default, saved Horizon preset, or external control-map JSON.
+     pub fn load_preset(game_home: &std::path::Path, style: ControlStyle, id: &str) -> Self {
+         Self::ensure_system_storage(game_home, style);
+         let clean = Self::sanitize_profile_name(id);
+         if clean == "default" {
+-            let def = Self::default_for_style(style);
+             let default_path = Self::system_dir(game_home, style).join("default.json");
++            if let Ok(mut loaded) = std::fs::read(&default_path)
++                .ok()
++                .and_then(|bytes| serde_json::from_slice::<Self>(&bytes).ok())
++                .ok_or(())
++                && loaded.control_style == style
++                && loaded.preset_id == "default"
++            {
++                loaded.sanitize();
++                return loaded;
++            }
++            let def = Self::default_for_style(style);
+             let _ = def.save_to(&default_path);
+             return def;
+         }
+@@ -1374,10 +1609,26 @@ impl Settings {
+                 loaded.preset_name = loaded.preset_id.clone();
+             }
+             loaded.sanitize();
+-            loaded
+-        } else {
+-            Self::default_for_style(style)
++            return loaded;
++        }
++        if style == ControlStyle::ControlPatch
++            && let Some((path, file_name)) = find_control_patch_file(game_home, &clean)
++            && let Ok(bytes) = std::fs::read(path)
++            && let Some(stem) = std::path::Path::new(&file_name)
++                .file_stem()
++                .and_then(|value| value.to_str())
++            && let Ok(imported) = super::control_patch::import_settings(
++                &bytes,
++                style,
++                &clean,
++                stem,
++                Some(&file_name),
++                None,
++            )
++        {
++            return imported;
+         }
++        Self::default_for_style(style)
+     }
+ 
+     /// Allocates a unique user preset ID inside `controls/<style>/` that is never `"default"`.
+@@ -1438,7 +1689,12 @@ impl Settings {
+         match style {
+             ControlStyle::Mcpe => duplicated.active_mcpe_preset = new_id.clone(),
+             ControlStyle::GoyControl => duplicated.active_goy_preset = new_id.clone(),
++            ControlStyle::ControlPatch => {
++                duplicated.active_control_patch_preset = new_id.clone()
++            }
+         }
++        duplicated.control_patch_source = None;
++        duplicated.control_patch_fingerprint = None;
+         duplicated.sanitize();
+         let target = Self::system_dir(game_home, style).join(format!("{new_id}.json"));
+         duplicated.save_to(&target)?;
+@@ -1448,6 +1704,8 @@ impl Settings {
+             description: display_desc,
+             system: style,
+             is_default: false,
++            is_imported: false,
++            source_file: None,
+         })
+     }
+ 
+@@ -1468,6 +1726,14 @@ impl Settings {
+                 "The Default preset is protected and cannot be modified",
+             ));
+         }
++        if style == ControlStyle::ControlPatch
++            && find_control_patch_file(game_home, &clean).is_some()
++        {
++            return Err(std::io::Error::new(
++                std::io::ErrorKind::PermissionDenied,
++                "Imported control-map files are read-only; copy one to edit it",
++            ));
++        }
+         let target = Self::system_dir(game_home, style).join(format!("{clean}.json"));
+         if !target.is_file() {
+             return Err(std::io::Error::new(
+@@ -1498,6 +1764,8 @@ impl Settings {
+             description: preset.preset_description,
+             system: style,
+             is_default: false,
++            is_imported: false,
++            source_file: None,
+         })
+     }
+ 
+@@ -1516,10 +1784,19 @@ impl Settings {
+                 "The Default preset is protected and cannot be deleted",
+             ));
+         }
++        if style == ControlStyle::ControlPatch
++            && find_control_patch_file(game_home, &clean).is_some()
++        {
++            return Err(std::io::Error::new(
++                std::io::ErrorKind::PermissionDenied,
++                "Imported control-map files are read-only",
++            ));
++        }
+         std::fs::remove_file(Self::system_dir(game_home, style).join(format!("{clean}.json")))?;
+         let remembered = match style {
+             ControlStyle::Mcpe => &mut self.active_mcpe_preset,
+             ControlStyle::GoyControl => &mut self.active_goy_preset,
++            ControlStyle::ControlPatch => &mut self.active_control_patch_preset,
+         };
+         if Self::sanitize_profile_name(remembered) == clean {
+             *remembered = "default".into();
+@@ -1556,6 +1833,7 @@ impl Settings {
+     pub fn select_preset(&mut self, game_home: &std::path::Path, style: ControlStyle, id: &str) {
+         let prev_mcpe = self.active_mcpe_preset.clone();
+         let prev_goy = self.active_goy_preset.clone();
++        let prev_control_patch = self.active_control_patch_preset.clone();
+         let prev_floating = self.floating_menu_pos;
+         let prev_invert_y = self.invert_y;
+         let prev_vm_enabled = self.virtual_mouse_enabled;
+@@ -1577,6 +1855,11 @@ impl Settings {
+         } else {
+             prev_goy
+         };
++        loaded.active_control_patch_preset = if style == ControlStyle::ControlPatch {
++            clean.clone()
++        } else {
++            prev_control_patch
++        };
+         loaded.floating_menu_pos = prev_floating;
+         loaded.invert_y = prev_invert_y;
+         loaded.virtual_mouse_enabled = prev_vm_enabled;
+@@ -1600,14 +1883,17 @@ impl Settings {
+     pub fn switch_control_system(&mut self, game_home: &std::path::Path, target: ControlStyle) {
+         Self::ensure_system_storage(game_home, ControlStyle::Mcpe);
+         Self::ensure_system_storage(game_home, ControlStyle::GoyControl);
++        Self::ensure_system_storage(game_home, ControlStyle::ControlPatch);
+         // Remember current system's active preset ID
+         let current_id = Self::sanitize_profile_name(&self.preset_id);
+         match self.control_style {
+             ControlStyle::Mcpe => self.active_mcpe_preset = current_id,
+             ControlStyle::GoyControl => self.active_goy_preset = current_id,
++            ControlStyle::ControlPatch => self.active_control_patch_preset = current_id,
+         }
+-        // Persist any unsaved state of a user-created preset in its own system folder before switching
+-        if !self.is_default_preset() {
++        // Persist any unsaved state of a user-created preset in its own system folder before switching.
++        // Imported files are read-only and are not copied back into application storage.
++        if !self.is_default_preset() && self.control_patch_source.is_none() {
+             let current_path = Self::system_dir(game_home, self.control_style)
+                 .join(format!("{}.json", self.preset_id));
+             let _ = self.save_to(&current_path);
+@@ -1615,9 +1901,11 @@ impl Settings {
+         let target_preset_id = match target {
+             ControlStyle::Mcpe => self.active_mcpe_preset.clone(),
+             ControlStyle::GoyControl => self.active_goy_preset.clone(),
++            ControlStyle::ControlPatch => self.active_control_patch_preset.clone(),
+         };
+         let prev_mcpe = self.active_mcpe_preset.clone();
+         let prev_goy = self.active_goy_preset.clone();
++        let prev_control_patch = self.active_control_patch_preset.clone();
+         let prev_floating = self.floating_menu_pos;
+         let prev_invert_y = self.invert_y;
+         let prev_vm_enabled = self.virtual_mouse_enabled;
+@@ -1631,6 +1919,7 @@ impl Settings {
+         loaded.control_style = target;
+         loaded.active_mcpe_preset = prev_mcpe;
+         loaded.active_goy_preset = prev_goy;
++        loaded.active_control_patch_preset = prev_control_patch;
+         loaded.floating_menu_pos = prev_floating;
+         loaded.invert_y = prev_invert_y;
+         loaded.virtual_mouse_enabled = prev_vm_enabled;
+@@ -1651,10 +1940,10 @@ impl Settings {
+     /// Control Editor Save Option A: Replace the currently selected user-created preset.
+     /// Protected: Returns PermissionDenied if the currently selected preset is `"default"`.
+     pub fn save_replace_preset(&mut self, game_home: &std::path::Path) -> std::io::Result<()> {
+-        if self.is_default_preset() {
++        if self.is_default_preset() || self.control_patch_source.is_some() {
+             return Err(std::io::Error::new(
+                 std::io::ErrorKind::PermissionDenied,
+-                "The Default preset cannot be replaced. Create a new preset instead.",
++                "Default and imported control-map presets are read-only. Create or copy a preset instead.",
+             ));
+         }
+         Self::ensure_system_storage(game_home, self.control_style);
+@@ -1664,7 +1953,10 @@ impl Settings {
+         match self.control_style {
+             ControlStyle::Mcpe => self.active_mcpe_preset = clean.clone(),
+             ControlStyle::GoyControl => self.active_goy_preset = clean.clone(),
++            ControlStyle::ControlPatch => self.active_control_patch_preset = clean.clone(),
+         }
++        self.control_patch_source = None;
++        self.control_patch_fingerprint = None;
+         self.sanitize();
+         let target = Self::system_dir(game_home, self.control_style).join(format!("{clean}.json"));
+         self.save_to(&target)?;
+@@ -1708,7 +2000,10 @@ impl Settings {
+         match style {
+             ControlStyle::Mcpe => self.active_mcpe_preset = new_id.clone(),
+             ControlStyle::GoyControl => self.active_goy_preset = new_id.clone(),
++            ControlStyle::ControlPatch => self.active_control_patch_preset = new_id.clone(),
+         }
++        self.control_patch_source = None;
++        self.control_patch_fingerprint = None;
+         self.sanitize();
+         let target = Self::system_dir(game_home, style).join(format!("{new_id}.json"));
+         self.save_to(&target)?;
+@@ -1719,6 +2014,8 @@ impl Settings {
+             description: display_desc,
+             system: style,
+             is_default: false,
++            is_imported: false,
++            source_file: None,
+         })
+     }
+ 
+@@ -1740,9 +2037,7 @@ impl Settings {
+         let dir = Self::system_dir(game_home, style);
+         std::fs::create_dir_all(&dir)?;
+         if clean == "default" {
+-            let def = Self::default_for_style(style);
+             let target = dir.join("default.json");
+-            let _ = def.save_to(&target);
+             let _ = self.save_to(&game_home.join("horizon-touch.json"));
+             return Ok(target);
+         }
+@@ -1755,7 +2050,10 @@ impl Settings {
+         match style {
+             ControlStyle::Mcpe => copy.active_mcpe_preset = clean.clone(),
+             ControlStyle::GoyControl => copy.active_goy_preset = clean.clone(),
++            ControlStyle::ControlPatch => copy.active_control_patch_preset = clean.clone(),
+         }
++        copy.control_patch_source = None;
++        copy.control_patch_fingerprint = None;
+         let target = dir.join(format!("{clean}.json"));
+         copy.save_to(&target)?;
+         let active_file = game_home.join("horizon-touch.json");
+@@ -1805,6 +2103,8 @@ impl Settings {
+                 key: k1.into(),
+                 second_key: k2.into(),
+                 third_key: String::new(),
++                fourth_key: String::new(),
++                imported_position: None,
+                 custom_label: label.into(),
+                 always_visible: in_menu,
+                 layouts: [p; 3],
+@@ -2093,6 +2393,11 @@ impl Settings {
+                     self.button_visibility[c as usize] = if c == Control::Move { 1 } else { 2 };
+                 }
+             }
++            ControlStyle::ControlPatch => {
++                for c in Control::ALL {
++                    self.button_visibility[c as usize] = 2;
++                }
++            }
+         }
+         self.sanitize();
+     }
+@@ -2103,6 +2408,7 @@ impl Settings {
+             let style = self.control_style;
+             let prev_mcpe = self.active_mcpe_preset.clone();
+             let prev_goy = self.active_goy_preset.clone();
++            let prev_control_patch = self.active_control_patch_preset.clone();
+             let prev_floating = self.floating_menu_pos;
+             let prev_invert_y = self.invert_y;
+             let prev_vm_enabled = self.virtual_mouse_enabled;
+@@ -2120,6 +2426,7 @@ impl Settings {
+             self.keep_own(own);
+             self.active_mcpe_preset = prev_mcpe;
+             self.active_goy_preset = prev_goy;
++            self.active_control_patch_preset = prev_control_patch;
+             self.floating_menu_pos = prev_floating;
+             self.invert_y = prev_invert_y;
+             self.virtual_mouse_enabled = prev_vm_enabled;
+@@ -2134,6 +2441,9 @@ impl Settings {
+             match style {
+                 ControlStyle::Mcpe => self.active_mcpe_preset = "default".into(),
+                 ControlStyle::GoyControl => self.active_goy_preset = "default".into(),
++                ControlStyle::ControlPatch => {
++                    self.active_control_patch_preset = "default".into()
++                }
+             }
+             return;
+         }
+@@ -2147,8 +2457,11 @@ impl Settings {
+         match self.control_style {
+             ControlStyle::Mcpe => self.active_mcpe_preset = self.preset_id.clone(),
+             ControlStyle::GoyControl => self.active_goy_preset = self.preset_id.clone(),
++            ControlStyle::ControlPatch => {
++                self.active_control_patch_preset = self.preset_id.clone()
++            }
+         }
+-        if !self.is_default_preset() {
++        if !self.is_default_preset() && self.control_patch_source.is_none() {
+             let _ = self.save_profile(game_home, &self.preset_id);
+         }
+         let _ = self.save_to(&game_home.join("horizon-touch.json"));
+@@ -2161,6 +2474,7 @@ impl Settings {
+         let mut loaded = Self::load_preset(game_home, active.control_style, name);
+         loaded.active_mcpe_preset = active.active_mcpe_preset;
+         loaded.active_goy_preset = active.active_goy_preset;
++        loaded.active_control_patch_preset = active.active_control_patch_preset;
+         loaded.floating_menu_pos = active.floating_menu_pos;
+         loaded.invert_y = active.invert_y;
+         loaded.virtual_mouse_enabled = active.virtual_mouse_enabled;
+@@ -2176,6 +2490,9 @@ impl Settings {
+         match loaded.control_style {
+             ControlStyle::Mcpe => loaded.active_mcpe_preset = loaded.preset_id.clone(),
+             ControlStyle::GoyControl => loaded.active_goy_preset = loaded.preset_id.clone(),
++            ControlStyle::ControlPatch => {
++                loaded.active_control_patch_preset = loaded.preset_id.clone()
++            }
+         }
+         let _ = loaded.save_to(&game_home.join("horizon-touch.json"));
+         loaded
+@@ -2243,17 +2560,20 @@ impl Settings {
+             _ => self.bridge_button,
+         }
+     }
+-    pub fn slot(&self, c: Control) -> usize {
++    pub fn slot_in_mode(&self, c: Control, mode: Mode) -> usize {
+         match c {
+-            Control::Jump if self.mode == Mode::Dpad && self.swap_jump_sneak => {
++            Control::Jump if mode == Mode::Dpad && self.swap_jump_sneak => {
+                 Control::Sneak as usize
+             }
+-            Control::Sneak if self.mode == Mode::Dpad && self.swap_jump_sneak => {
++            Control::Sneak if mode == Mode::Dpad && self.swap_jump_sneak => {
+                 Control::Jump as usize
+             }
+             _ => c as usize,
+         }
+     }
++    pub fn slot(&self, c: Control) -> usize {
++        self.slot_in_mode(c, self.mode)
++    }
+     pub fn placement(&self, c: Control) -> Placement {
+         let mut p = self.layouts[self.mode.index()][self.slot(c)];
+         if self.left_handed {
+diff --git a/crates/horizon-client/src/android_control_ui.rs b/crates/horizon-client/src/android_control_ui.rs
+index 80764b7..28a4d39 100644
+--- a/crates/horizon-client/src/android_control_ui.rs
++++ b/crates/horizon-client/src/android_control_ui.rs
+@@ -1958,6 +1958,7 @@ pub fn draw_goy_hud(
+             tok == custom.key
+                 || (!custom.second_key.is_empty() && tok == custom.second_key)
+                 || (!custom.third_key.is_empty() && tok == custom.third_key)
++                || (!custom.fourth_key.is_empty() && tok == custom.fourth_key)
+         });
+         let is_vmouse_on = custom.key == "mouse.virtual.toggle" && virtual_mouse;
+         let held = is_active_token && !p.toggleable;
+@@ -2613,7 +2614,7 @@ impl TouchUi {
+                 let copy_r = [row_r[0] + row_r[2] - 68.0, ry + 8.0, 60.0, 30.0];
+                 let edit_r = [row_r[0] + row_r[2] - 104.0, ry + 8.0, 30.0, 30.0];
+                 let delete_r = [row_r[0] + row_r[2] - 140.0, ry + 8.0, 30.0, 30.0];
+-                if !preset.is_default && inside(delete_r) {
++                if !preset.is_default && !preset.is_imported && inside(delete_r) {
+                     if armed.as_deref() == Some(preset.id.as_str()) {
+                         return Some(InGameMenuAction::DeletePreset(preset.id.clone()));
+                     }
+@@ -2630,7 +2631,7 @@ impl TouchUi {
+                     });
+                     return Some(InGameMenuAction::Close);
+                 }
+-                if !preset.is_default && inside(edit_r) {
++                if !preset.is_default && !preset.is_imported && inside(edit_r) {
+                     self.preset_dialog = Some(PresetDialogState {
+                         is_copy: false,
+                         target_id: preset.id.clone(),
+@@ -2871,12 +2872,7 @@ impl TouchUi {
+                 let act_y = body_y + 342.0;
+                 let half_w = (cw - 10.0) * 0.5;
+                 if inside([cx, act_y, half_w, 44.0]) {
+-                    let next_style = if settings.control_style == ControlStyle::Mcpe {
+-                        ControlStyle::GoyControl
+-                    } else {
+-                        ControlStyle::Mcpe
+-                    };
+-                    return Some(InGameMenuAction::SetControlStyle(next_style));
++                    return Some(InGameMenuAction::SetControlStyle(settings.control_style.next()));
+                 }
+                 if inside([cx + half_w + 10.0, act_y, half_w, 44.0]) {
+                     self.floating_menu = false;
+@@ -2893,14 +2889,18 @@ impl TouchUi {
+             1 => {
+                 // Tab 1: Controls
+                 let mode_y = body_y + 18.0;
+-                let half_w = (cw - 10.0) * 0.5;
+-                if inside([cx, mode_y, half_w, 46.0]) {
++                let mode_w = (cw - 20.0) / 3.0;
++                if inside([cx, mode_y, mode_w, 46.0]) {
+                     return Some(InGameMenuAction::SetControlStyle(ControlStyle::Mcpe));
+                 }
+-                if inside([cx + half_w + 10.0, mode_y, half_w, 46.0]) {
++                if inside([cx + mode_w + 10.0, mode_y, mode_w, 46.0]) {
+                     return Some(InGameMenuAction::SetControlStyle(ControlStyle::GoyControl));
+                 }
++                if inside([cx + 2.0 * (mode_w + 10.0), mode_y, mode_w, 46.0]) {
++                    return Some(InGameMenuAction::SetControlStyle(ControlStyle::ControlPatch));
++                }
+ 
++                let half_w = (cw - 10.0) * 0.5;
+                 // Customize Controls | Control Presets
+                 let act_y = body_y + 84.0;
+                 if inside([cx, act_y, half_w, 44.0]) {
+@@ -3269,10 +3269,10 @@ impl TouchUi {
+         }
+ 
+         // Active Control System Pill Badge in Header
+-        let mode_badge_txt = if settings.control_style == ControlStyle::Mcpe {
+-            "MCPE Controls"
+-        } else {
+-            "GoyControl HUD"
++        let mode_badge_txt = match settings.control_style {
++            ControlStyle::Mcpe => "MCPE Controls",
++            ControlStyle::GoyControl => "GoyControl HUD",
++            ControlStyle::ControlPatch => "Control Patch",
+         };
+         let badge_w = 104.0;
+         let badge_r = [dx + dw - 188.0, dy + 11.0, badge_w, 26.0];
+@@ -3629,20 +3629,28 @@ impl TouchUi {
+                 // 1. Control Mode Section
+                 ui.text(Face::SemiBold, 10.2, cx, body_y, muted_c, "CONTROL MODE");
+                 let mode_y = body_y + 18.0;
+-                let half_w = (cw - 10.0) * 0.5;
+-                let is_mcpe = settings.control_style == ControlStyle::Mcpe;
++                let mode_w = (cw - 20.0) / 3.0;
+                 for (i, (title, sub, sel)) in [
+-                    ("MCPE (Default)", "Vanilla touch controls", is_mcpe),
+-                    ("GoyControl", "Custom layout & keybinds", !is_mcpe),
++                    ("MCPE", "Vanilla", settings.control_style == ControlStyle::Mcpe),
++                    (
++                        "GoyControl",
++                        "Custom HUD",
++                        settings.control_style == ControlStyle::GoyControl,
++                    ),
++                    (
++                        "Control Patch",
++                        "Imported JSON",
++                        settings.control_style == ControlStyle::ControlPatch,
++                    ),
+                 ]
+                 .into_iter()
+                 .enumerate()
+                 {
+-                    let rx = cx + i as f32 * (half_w + 10.0);
++                    let rx = cx + i as f32 * (mode_w + 10.0);
+                     ui.rounded(
+                         rx,
+                         mode_y,
+-                        half_w,
++                        mode_w,
+                         46.0,
+                         11.0,
+                         if sel { card_sel } else { card_bg },
+@@ -3650,13 +3658,13 @@ impl TouchUi {
+                     ui.stroke_rounded(
+                         rx,
+                         mode_y,
+-                        half_w,
++                        mode_w,
+                         46.0,
+                         11.0,
+                         if sel { 1.6 } else { 1.0 },
+                         if sel { accent } else { border_c },
+                     );
+-                    let rad_x = rx + 11.0;
++                    let rad_x = rx + 8.0;
+                     let rad_y = mode_y + 16.0;
+                     ui.stroke_rounded(
+                         rad_x,
+@@ -3670,9 +3678,10 @@ impl TouchUi {
+                     if sel {
+                         ui.rounded(rad_x + 3.5, rad_y + 3.5, 7.0, 7.0, 3.5, accent_hi);
+                     }
+-                    ui.text(Face::SemiBold, 11.0, rx + 31.0, mode_y + 7.0, text_c, title);
+-                    ui.text(Face::Regular, 9.0, rx + 31.0, mode_y + 25.0, muted_c, sub);
++                    ui.text(Face::SemiBold, 9.6, rx + 27.0, mode_y + 7.0, text_c, title);
++                    ui.text(Face::Regular, 8.2, rx + 27.0, mode_y + 25.0, muted_c, sub);
+                 }
++                let half_w = (cw - 10.0) * 0.5;
+ 
+                 // 2. Dynamic System Controls Section
+                 ui.text(
+@@ -4463,6 +4472,8 @@ impl TouchUi {
+                 }
+                 let title = if preset.is_default {
+                     format!("{} (Protected Default)", preset.name)
++                } else if preset.is_imported {
++                    format!("{} (Imported · Read-only)", preset.name)
+                 } else {
+                     preset.name.clone()
+                 };
+@@ -4483,7 +4494,7 @@ impl TouchUi {
+                     &preset.description,
+                 );
+ 
+-                if !preset.is_default {
++                if !preset.is_default && !preset.is_imported {
+                     let edit_r = [row_r[0] + row_r[2] - 104.0, ry + 8.0, 30.0, 30.0];
+                     ui.rounded(edit_r[0], edit_r[1], edit_r[2], edit_r[3], 8.0, surface_bg);
+                     ui.border(edit_r[0], edit_r[1], edit_r[2], edit_r[3], 8.0, border_c);
+@@ -6517,8 +6528,8 @@ pub fn draw_hud_editor(
+                             );
+                         }
+                     } else {
+-                        let ew = (ww - 24.0 - 8.0) / 3.0;
+-                        for slot in 0..3 {
++                        let ew = (ww - 24.0 - 12.0) / 4.0;
++                        for slot in 0..4 {
+                             let ex = wx + 12.0 + slot as f32 * (ew + 4.0);
+                             let tok_name = if let Some(idx) = ed.selected_custom {
+                                 tc.settings
+@@ -6814,6 +6825,8 @@ pub fn draw_hud_editor(
+ 
+         // Option A: Replace existing preset (disabled/protected when Default is active)
+         let is_def = tc.settings.is_default_preset();
++        let is_imported = tc.settings.control_patch_source.is_some();
++        let is_replace_protected = is_def || is_imported;
+         let opt_a_r = [dx + 14.0, dy + 38.0, dw - 28.0, 44.0];
+         ui.rounded(
+             opt_a_r[0],
+@@ -6821,7 +6834,7 @@ pub fn draw_hud_editor(
+             opt_a_r[2],
+             opt_a_r[3],
+             10.0,
+-            if is_def {
++            if is_replace_protected {
+                 rgba(24, 21, 36, 180)
+             } else {
+                 accent_soft
+@@ -6833,21 +6846,23 @@ pub fn draw_hud_editor(
+             opt_a_r[2],
+             opt_a_r[3],
+             10.0,
+-            if is_def { border_c } else { accent },
++            if is_replace_protected { border_c } else { accent },
+         );
+         ui.text(
+             Face::SemiBold,
+             10.5,
+             opt_a_r[0] + 10.0,
+             opt_a_r[1] + 6.0,
+-            if is_def { muted_c } else { text_c },
+-            if is_def {
+-                "Option A: Replace existing preset (Protected)"
++            if is_replace_protected { muted_c } else { text_c },
++            if is_replace_protected {
++                "Option A: Replace existing preset (Read-only)"
+             } else {
+                 "Option A: Replace existing preset"
+             },
+         );
+-        let opt_a_sub = if is_def {
++        let opt_a_sub = if is_imported {
++            "Imported JSON is read-only. Create a new preset below to save your edits.".to_owned()
++        } else if is_def {
+             "Default layout cannot be overwritten. Please create a new preset below.".to_owned()
+         } else {
+             format!(
+@@ -6871,15 +6886,15 @@ pub fn draw_hud_editor(
+             rep_btn_r[2],
+             rep_btn_r[3],
+             8.0,
+-            if is_def { bg_hi } else { accent },
++            if is_replace_protected { bg_hi } else { accent },
+         );
+         ui.centered_fit(
+             Face::SemiBold,
+             9.5,
+             rep_btn_r,
+-            if is_def { muted_c } else { accent_fg },
+-            if is_def {
+-                "Protected"
++            if is_replace_protected { muted_c } else { accent_fg },
++            if is_replace_protected {
++                "Read-only"
+             } else {
+                 "Replace & Save"
+             },
+@@ -7350,7 +7365,7 @@ pub fn touch_hud_editor(
+                             ));
+                         }
+                     }
+-                    EditorDragKind::Move { offset } => {
++                    EditorDragKind::Move { offset, .. } => {
+                         let aspect = tc.aspect();
+                         let mut center = [point[0] - offset[0], point[1] - offset[1]];
+                         if tc.settings.left_handed {
+@@ -7450,12 +7465,17 @@ pub fn touch_hud_editor(
+             let save_r = [dx + 18.0, by, bw, 36.0];
+             let back_r = [dx + 26.0 + bw, by, bw, 36.0];
+             if inside(save_r) {
+-                if tc.settings.is_default_preset() {
++                if tc.settings.is_default_preset() || tc.settings.control_patch_source.is_some() {
+                     ed.back_confirm_open = false;
+                     ed.save_dialog_open = true;
+                     ed.editing_save_desc = false;
+                     if ed.save_name_input.trim().is_empty() {
+-                        ed.save_name_input = format!("{} Custom", tc.settings.preset_name);
++                        let suffix = if tc.settings.control_patch_source.is_some() {
++                            " Copy"
++                        } else {
++                            " Custom"
++                        };
++                        ed.save_name_input = format!("{}{suffix}", tc.settings.preset_name);
+                     }
+                     if ed.save_desc_input.trim().is_empty() {
+                         ed.save_desc_input = tc.settings.preset_description.clone();
+@@ -7463,8 +7483,11 @@ pub fn touch_hud_editor(
+                     tc.clicked = true;
+                     return false;
+                 }
+-                let _ = tc.settings.save_replace_preset(std::path::Path::new("."));
+-                let _ = tc.settings.save();
++                if let Err(error) = tc.settings.save_replace_preset(std::path::Path::new(".")) {
++                    ed.status_msg = Some(format!("Could not save preset: {error}"));
++                    tc.clicked = true;
++                    return false;
++                }
+                 tc.clicked = true;
+                 return true;
+             }
+@@ -7504,19 +7527,29 @@ pub fn touch_hud_editor(
+                 return true;
+             }
+ 
+-            // Option A: Replace existing preset
++            // Option A: Replace an editable preset. Imports and Default are read-only.
+             let is_def = tc.settings.is_default_preset();
++            let is_imported = tc.settings.control_patch_source.is_some();
+             if inside([dx + 14.0, dy + 38.0, dw - 28.0, 44.0]) {
+-                if is_def {
+-                    ed.status_msg = Some(
+-                        "Default preset is protected and cannot be replaced. Create a new preset below."
+-                            .into(),
+-                    );
++                if is_def || is_imported {
++                    ed.status_msg = Some(if is_imported {
++                        "Imported JSON presets are read-only. Create a new preset to save edits.".into()
++                    } else {
++                        "Default preset is protected. Create a new preset below.".into()
++                    });
++                    tc.clicked = true;
++                    return false;
++                }
++                if let Err(error) = tc.settings.save_replace_preset(std::path::Path::new(".")) {
++                    ed.status_msg = Some(format!("Could not replace preset: {error}"));
++                    tc.clicked = true;
++                    return false;
++                }
++                if let Err(error) = tc.settings.save() {
++                    ed.status_msg = Some(format!("Could not save active controls: {error}"));
+                     tc.clicked = true;
+                     return false;
+                 }
+-                let _ = tc.settings.save_replace_preset(std::path::Path::new("."));
+-                let _ = tc.settings.save();
+                 tc.clicked = true;
+                 return true;
+             }
+@@ -7550,10 +7583,14 @@ pub fn touch_hud_editor(
+                 } else {
+                     ed.save_desc_input.trim().to_owned()
+                 };
+-                let _ = tc
++                if let Err(error) = tc
+                     .settings
+-                    .save_new_preset(std::path::Path::new("."), &name, &desc);
+-                let _ = tc.settings.save();
++                    .save_new_preset(std::path::Path::new("."), &name, &desc)
++                {
++                    ed.status_msg = Some(format!("Could not create preset: {error}"));
++                    tc.clicked = true;
++                    return false;
++                }
+                 tc.clicked = true;
+                 return true;
+             }
+@@ -8227,8 +8264,8 @@ pub fn touch_hud_editor(
+                             return false;
+                         }
+                     } else {
+-                        let ew = (ww - 24.0 - 8.0) / 3.0;
+-                        for slot in 0..3 {
++                        let ew = (ww - 24.0 - 12.0) / 4.0;
++                        for slot in 0..4 {
+                             let ex = wx + 12.0 + slot as f32 * (ew + 4.0);
+                             if inside([ex, body_y, ew, 42.0]) {
+                                 if ed.selected_custom.is_none() {
+@@ -8344,6 +8381,8 @@ pub fn touch_hud_editor(
+                 ed.editing_save_desc = false;
+                 ed.save_name_input = if tc.settings.is_default_preset() {
+                     format!("{} Custom", tc.settings.preset_name)
++                } else if tc.settings.control_patch_source.is_some() {
++                    format!("{} Copy", tc.settings.preset_name)
+                 } else {
+                     tc.settings.preset_name.clone()
+                 };
+@@ -8510,6 +8549,8 @@ pub fn touch_hud_editor(
+                             ed.editing_save_desc = false;
+                             ed.save_name_input = if tc.settings.is_default_preset() {
+                                 format!("{} Custom", tc.settings.preset_name)
++                            } else if tc.settings.control_patch_source.is_some() {
++                                format!("{} Copy", tc.settings.preset_name)
+                             } else {
+                                 tc.settings.preset_name.clone()
+                             };
+@@ -8548,6 +8589,21 @@ pub fn touch_hud_editor(
+             ];
+             for (hr, mask) in handle_tests {
+                 if inside(hr) {
++                    // Detach any imported (read-only JSON) position before a drag/resize bakes
++                    // the resolved formula into concrete layout values. Source JSON stays read-only.
++                    if let Some(idx) = ed.selected_custom {
++                        if tc.settings
++                            .custom_buttons
++                            .get(idx)
++                            .map_or(false, |b| b.imported_position.is_some())
++                        {
++                            tc.detach_imported_custom_position(idx);
++                        }
++                    } else if let Some(c) = ed.selected {
++                        if tc.settings.control_patch_positions[c as usize].is_some() {
++                            tc.detach_imported_control_position(c);
++                        }
++                    }
+                     push_undo_snapshot(&mut ed, &tc.settings);
+                     ed.active_drag = Some((
+                         id,
+@@ -8570,6 +8626,14 @@ pub fn touch_hud_editor(
+             let pl = tc.custom_placement(i);
+             let r = pl.rect(aspect);
+             if crate::android_controls::layout::contains(r, point) {
++                // Detach imported position before drag bakes the resolved formula into place.
++                if tc.settings
++                    .custom_buttons
++                    .get(i)
++                    .map_or(false, |b| b.imported_position.is_some())
++                {
++                    tc.detach_imported_custom_position(i);
++                }
+                 push_undo_snapshot(&mut ed, &tc.settings);
+                 ed.selected_custom = Some(i);
+                 ed.selected = None;
+@@ -8577,6 +8641,8 @@ pub fn touch_hud_editor(
+                     id,
+                     EditorDragKind::Move {
+                         offset: [point[0] - pl.center[0], point[1] - pl.center[1]],
++                        start_point: pl.center,
++                        moved: false,
+                     },
+                 ));
+                 tc.clicked = true;
+@@ -8591,6 +8657,10 @@ pub fn touch_hud_editor(
+             let pl = tc.placement(c);
+             let r = pl.rect(aspect);
+             if crate::android_controls::layout::contains(r, point) {
++                // Detach imported position before drag bakes the resolved formula into place.
++                if tc.settings.control_patch_positions[c as usize].is_some() {
++                    tc.detach_imported_control_position(c);
++                }
+                 push_undo_snapshot(&mut ed, &tc.settings);
+                 ed.selected = Some(c);
+                 ed.selected_custom = None;
+@@ -8598,6 +8668,8 @@ pub fn touch_hud_editor(
+                     id,
+                     EditorDragKind::Move {
+                         offset: [point[0] - pl.center[0], point[1] - pl.center[1]],
++                        start_point: pl.center,
++                        moved: false,
+                     },
+                 ));
+                 tc.clicked = true;
+diff --git a/crates/horizon-client/src/game/starling/mobile_controls/mod.rs b/crates/horizon-client/src/game/starling/mobile_controls/mod.rs
+index d0bf3b7..4776122 100644
+--- a/crates/horizon-client/src/game/starling/mobile_controls/mod.rs
++++ b/crates/horizon-client/src/game/starling/mobile_controls/mod.rs
+@@ -1359,6 +1359,12 @@ impl Game<'_> {
+         if down && !self.pad_in_menu() && !self.captured && self.focused {
+             self.capture(true);
+         }
++        if name == "mouse.keyboard" {
++            if down {
++                self.android_show_keyboard();
++            }
++            return;
++        }
+         if self.screen == Screen::Options && self.options_waiting_for_key() {
+             if !down {
+                 return;
+diff --git a/crates/horizon-client/src/ha_launcher/chooser.rs b/crates/horizon-client/src/ha_launcher/chooser.rs
+index 53f5d6a..d037764 100644
+--- a/crates/horizon-client/src/ha_launcher/chooser.rs
++++ b/crates/horizon-client/src/ha_launcher/chooser.rs
+@@ -301,6 +301,9 @@ impl Launcher {
+                         crate::ha_launcher::client::touch::ControlStyle::GoyControl => {
+                             "GoyControl Control Presets"
+                         }
++                        crate::ha_launcher::client::touch::ControlStyle::ControlPatch => {
++                            "Control Patch Layouts"
++                        }
+                     },
+                     match style {
+                         crate::ha_launcher::client::touch::ControlStyle::Mcpe => {
+@@ -309,6 +312,9 @@ impl Launcher {
+                         crate::ha_launcher::client::touch::ControlStyle::GoyControl => {
+                             "Independent GoyControl presets stored in controls/goycontrol/. Default is protected."
+                         }
++                        crate::ha_launcher::client::touch::ControlStyle::ControlPatch => {
++                            "Choose JSON files from control patch/. Imported files are read-only; copy one to edit."
++                        }
+                     },
+                     choices,
+                 )
+diff --git a/crates/horizon-client/src/ha_launcher/launcher.rs b/crates/horizon-client/src/ha_launcher/launcher.rs
+index 8b4f811..af763fe 100644
+--- a/crates/horizon-client/src/ha_launcher/launcher.rs
++++ b/crates/horizon-client/src/ha_launcher/launcher.rs
+@@ -152,8 +152,8 @@ impl Launcher {
+         crate::ha_launcher::client::ui_theme::motion::set_game_animations_disabled(
+             catalog.config.disable_game_animations,
+         );
+-        // First run: ensure independent MCPE and GoyControl storage directories exist,
+-        // and initialize MCPE Controls as the default active control system on fresh installs.
++        // First run: ensure all control-system storage exists, import any control patch/default.json
++        // into MCPE Default, and initialize MCPE Controls as the default active system on fresh installs.
+         let game_home = catalog.config.game_home(&home);
+         crate::ha_launcher::client::touch::Settings::ensure_system_storage(
+             &game_home,
+@@ -163,6 +163,10 @@ impl Launcher {
+             &game_home,
+             crate::ha_launcher::client::touch::ControlStyle::GoyControl,
+         );
++        crate::ha_launcher::client::touch::Settings::ensure_system_storage(
++            &game_home,
++            crate::ha_launcher::client::touch::ControlStyle::ControlPatch,
++        );
+         let touch_file = game_home.join("horizon-touch.json");
+         if !touch_file.exists() {
+             let touch = crate::ha_launcher::client::touch::Settings::default_mcpe();
+diff --git a/crates/horizon-client/src/ha_launcher/launcher_pages.rs b/crates/horizon-client/src/ha_launcher/launcher_pages.rs
+index 40ab831..147366f 100644
+--- a/crates/horizon-client/src/ha_launcher/launcher_pages.rs
++++ b/crates/horizon-client/src/ha_launcher/launcher_pages.rs
+@@ -1116,6 +1116,11 @@ impl Launcher {
+             let _ = std::env::set_current_dir(&game_home);
+             let mut b = HudBatch::scratch([r.config.width, r.config.height]);
+             tc.viewport(r.config.width, r.config.height);
++            tc.safe_insets(
++                r.config.width,
++                r.config.height,
++                crate::android::safe_insets(),
++            );
+             let profile_name = tc.settings.active_profile.clone();
+             crate::ha_launcher::client::touch_ui::draw_hud_editor(
+                 tc,
+@@ -3982,6 +3987,9 @@ impl Launcher {
+                     "fast" => "Fast ›",
+                     _ => "Fancy ›",
+                 };
++                let vsync_sub = format!(
++                    "Tap switch to toggle VSync, or cycle Clouds in in-game video options. Cảnharo, nếu tắt đồng bộ hoá dọc fps mở khoá tự do có thể gây nóng máy"
++                );
+                 let game_anim_off = c.disable_game_animations || touch_cfg.disable_game_animations;
+ 
+                 let mut rows = vec![
+@@ -4072,7 +4080,7 @@ impl Launcher {
+                     ),
+                     (
+                         "Vertical Sync & Cloud Rendering",
+-                        "Tap switch to toggle VSync, or cycle Clouds in in-game video options",
++                        &vsync_sub,
+                         SettingControl::Toggle(opts.vsync, Action::ToggleVsync),
+                     ),
+                     (
+@@ -4800,7 +4808,7 @@ impl Launcher {
+                 ui.set_clip(None);
+             }
+             SettingsCategory::Controls => {
+-                let count = 26;
++                let count = 27;
+                 let max_scroll = (74.0 + count as f32 * step_y - (list_bottom - list_top)).max(0.0);
+                 self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
+                 self.list_view = Some([list_top, list_bottom, max_scroll]);
+@@ -4808,6 +4816,7 @@ impl Launcher {
+                 let style = touch_cfg.control_style;
+                 let is_mcpe = style == crate::ha_launcher::client::touch::ControlStyle::Mcpe;
+                 let is_goy = style == crate::ha_launcher::client::touch::ControlStyle::GoyControl;
++                let is_patch = style == crate::ha_launcher::client::touch::ControlStyle::ControlPatch;
+                 let sys_name = style.label();
+                 let sys_presets =
+                     crate::ha_launcher::client::touch::Settings::list_presets(&game_home, style);
+@@ -4816,11 +4825,14 @@ impl Launcher {
+                     touch_cfg.preset_name,
+                     sys_presets.len()
+                 );
++                let preset_source = touch_cfg.control_patch_source.as_deref().map_or_else(
++                    || format!("controls/{}/{}.json", style.storage_subdir(), touch_cfg.preset_id),
++                    |file| format!("control patch/{file} · imported read-only"),
++                );
+                 let preset_sub = format!(
+-                    "{}  •  controls/{}/{}.json{}",
++                    "{}  •  {}{}",
+                     touch_cfg.preset_description,
+-                    style.storage_subdir(),
+-                    touch_cfg.preset_id,
++                    preset_source,
+                     if touch_cfg.is_default_preset() {
+                         " (Protected Default)"
+                     } else {
+@@ -4835,6 +4847,9 @@ impl Launcher {
+                     crate::ha_launcher::client::touch::ControlStyle::GoyControl => {
+                         "Customize GoyControl buttons, custom keys, toggle, swipe & pass-through"
+                     }
++                    crate::ha_launcher::client::touch::ControlStyle::ControlPatch => {
++                        "Adjust imported Amethyst/Pojav JSON controls; copy imports to save changes"
++                    }
+                 };
+                 let preset_row_title = format!("{} Preset Selector", sys_name);
+                 let copy_title = format!("Copy {} Preset ('{}')", sys_name, touch_cfg.preset_name);
+@@ -5092,15 +5107,14 @@ impl Launcher {
+                     (list_bottom - list_top).max(1.0),
+                 ]));
+ 
+-                // M3 Expressive Control Engine Hero Selector Cards
++                // Three equally sized control-system cards keep the imported JSON mode reachable on phones.
+                 let picker_y = list_top - self.catalog.scroll;
+                 if picker_y + 66.0 >= list_top && picker_y <= list_bottom {
+-                    let half_w = (content_w - 10.0) * 0.5;
+-                    for (i, (title, sub, badge, selected, action)) in [
++                    let card_w = (content_w - 20.0) / 3.0;
++                    for (i, (title, sub, selected, action)) in [
+                         (
+-                            "MCPE (Default)",
+-                            "Vanilla touch sprites, D-Pad & thumbstick",
+-                            "CLASSIC HUD",
++                            "MCPE",
++                            "Default controls",
+                             is_mcpe,
+                             Action::SelectControlMode(
+                                 crate::ha_launcher::client::touch::ControlStyle::Mcpe,
+@@ -5108,19 +5122,26 @@ impl Launcher {
+                         ),
+                         (
+                             "GoyControl",
+-                            "Custom multi-bind HUD, macros & pass-through",
+-                            "PRO OVERLAY",
++                            "Custom layout",
+                             is_goy,
+                             Action::SelectControlMode(
+                                 crate::ha_launcher::client::touch::ControlStyle::GoyControl,
+                             ),
+                         ),
++                        (
++                            "Control Patch",
++                            "Imported JSON",
++                            is_patch,
++                            Action::SelectControlMode(
++                                crate::ha_launcher::client::touch::ControlStyle::ControlPatch,
++                            ),
++                        ),
+                     ]
+                     .into_iter()
+                     .enumerate()
+                     {
+-                        let rx = content_x + i as f32 * (half_w + 10.0);
+-                        let rect = [rx, picker_y, half_w, 66.0];
++                        let rx = content_x + i as f32 * (card_w + 10.0);
++                        let rect = [rx, picker_y, card_w, 66.0];
+                         if let Some(c) = ui.clip_rect(rect) {
+                             self.targets.push((c, action));
+                         }
+@@ -5128,83 +5149,53 @@ impl Launcher {
+                         ui.rounded(
+                             rx,
+                             picker_y,
+-                            half_w,
++                            card_w,
+                             66.0,
+-                            18.0,
+-                            if selected {
+-                                my3_surface()
+-                            } else {
+-                                my3_card_bg()
+-                            },
++                            16.0,
++                            if selected { my3_surface() } else { my3_card_bg() },
+                         );
+                         ui.border(
+                             rx,
+                             picker_y,
+-                            half_w,
++                            card_w,
+                             66.0,
+-                            18.0,
+-                            if selected {
+-                                my3_accent()
+-                            } else {
+-                                my3_card_border()
+-                            },
++                            16.0,
++                            if selected { my3_accent() } else { my3_card_border() },
+                         );
+                         if selected {
+-                            ui.rounded(rx + 4.0, picker_y + 12.0, 4.0, 42.0, 2.0, my3_accent());
++                            ui.rounded(rx + 4.0, picker_y + 12.0, 3.5, 42.0, 1.8, my3_accent());
+                         }
+-                        let rad_x = rx + 16.0;
+-                        let rad_y = picker_y + 23.0;
++                        let rad_x = rx + 12.0;
++                        let rad_y = picker_y + 16.0;
+                         ui.stroke_rounded(
+                             rad_x,
+                             rad_y,
+-                            20.0,
+-                            20.0,
+-                            10.0,
+-                            1.8,
++                            16.0,
++                            16.0,
++                            8.0,
++                            1.5,
+                             if selected { my3_accent() } else { my3_muted() },
+                         );
+                         if selected {
+-                            ui.rounded(rad_x + 5.0, rad_y + 5.0, 10.0, 10.0, 5.0, my3_accent());
++                            ui.rounded(rad_x + 4.0, rad_y + 4.0, 8.0, 8.0, 4.0, my3_accent());
+                         }
+-                        let chip_w = 78.0;
+-                        let chip_x = rx + half_w - chip_w - 10.0;
+-                        ui.rounded(
+-                            chip_x,
+-                            picker_y + 10.0,
+-                            chip_w,
+-                            20.0,
+-                            10.0,
+-                            if selected {
+-                                my3_accent_soft()
+-                            } else {
+-                                my3_surface_high()
+-                            },
+-                        );
+-                        ui.centered_fit(
+-                            Face::SemiBold,
+-                            8.5,
+-                            [chip_x + 4.0, picker_y + 10.0, chip_w - 8.0, 20.0],
+-                            if selected { my3_accent() } else { my3_muted() },
+-                            if selected { "ACTIVE" } else { badge },
+-                        );
+-                        let text_x = rx + 44.0;
+-                        let max_w = (half_w - 134.0).max(56.0);
+-                        let fitted = ui.fit_text(Face::SemiBold, 14.5, title, max_w);
++                        let text_x = rx + 34.0;
++                        let title_w = (card_w - 42.0).max(42.0);
++                        let fitted = ui.fit_text(Face::SemiBold, 10.8, title, title_w);
+                         ui.text(
+                             Face::SemiBold,
+-                            14.5,
++                            10.8,
+                             text_x,
+-                            picker_y + 11.0,
++                            picker_y + 13.0,
+                             my3_text(),
+                             &fitted,
+                         );
+-                        let sub_max_w = (half_w - 54.0).max(60.0);
+-                        let fitted_sub = ui.fit_text(Face::Regular, 11.5, sub, sub_max_w);
++                        let fitted_sub = ui.fit_text(Face::Regular, 8.8, sub, card_w - 16.0);
+                         ui.text(
+                             Face::Regular,
+-                            11.5,
+-                            text_x,
+-                            picker_y + 36.0,
++                            8.8,
++                            rx + 8.0,
++                            picker_y + 42.0,
+                             my3_muted(),
+                             &fitted_sub,
+                         );
+@@ -5730,16 +5721,30 @@ impl Launcher {
+             Some(Action::CloseControlEditor) => {
+                 if let Some(mut tc) = self.control_editor.take() {
+                     let game_home = self.catalog.config.game_home(&self.home);
+-                    if !tc.settings.is_default_preset() {
+-                        let _ = tc.settings.save_replace_preset(&game_home);
++                    if !tc.settings.is_default_preset()
++                        && tc.settings.control_patch_source.is_none()
++                    {
++                        if let Err(error) = tc.settings.save_replace_preset(&game_home) {
++                            self.catalog.status = format!("Could not save preset: {error}");
++                        } else {
++                            self.catalog.status = format!(
++                                "Saved {} preset '{}'.",
++                                tc.settings.control_style.label(),
++                                tc.settings.preset_name
++                            );
++                        }
+                     } else {
+                         let _ = tc.settings.save_to(&game_home.join("horizon-touch.json"));
++                        self.catalog.status = if tc.settings.control_patch_source.is_some() {
++                            "Imported layout is read-only; active edits remain in horizon-touch.json. Copy it to keep them as a preset.".into()
++                        } else {
++                            format!(
++                                "Saved {} preset '{}'.",
++                                tc.settings.control_style.label(),
++                                tc.settings.preset_name
++                            )
++                        };
+                     }
+-                    self.catalog.status = format!(
+-                        "Saved {} preset '{}'.",
+-                        tc.settings.control_style.label(),
+-                        tc.settings.preset_name
+-                    );
+                 }
+             }
+             Some(Action::ControlProfileChooser) => {
+@@ -6931,7 +6936,7 @@ impl Launcher {
+             &game_home.join("horizon-touch.json"),
+         );
+         f(&mut t);
+-        if !t.is_default_preset() {
++        if !t.is_default_preset() && t.control_patch_source.is_none() {
+             let _ = t.save_replace_preset(&game_home);
+         } else {
+             let _ = t.save_to(&game_home.join("horizon-touch.json"));
+@@ -7025,6 +7030,7 @@ impl Launcher {
+             let _ = std::env::set_current_dir(&game_home);
+             if let (Some(tc), Some(gui)) = (&mut self.control_editor, &self.gui) {
+                 tc.viewport(rw, rh);
++                tc.safe_insets(rw, rh, crate::android::safe_insets());
+                 let mut b = HudBatch::scratch([rw, rh]);
+                 let norm = [
+                     (t.location.x as f32 / rw as f32).clamp(0.0, 1.0),
+@@ -7054,13 +7060,20 @@ impl Launcher {
+                     let _ = tc.settings.save_to(&game_home.join("horizon-touch.json"));
+                 }
+                 if closed || tc.editor.is_none() {
+-                    self.catalog.status = format!(
+-                        "Saved {} preset '{}' (controls/{}/{}.json).",
+-                        tc.settings.control_style.label(),
+-                        tc.settings.preset_name,
+-                        tc.settings.control_style.storage_subdir(),
+-                        tc.settings.preset_id
+-                    );
++                    self.catalog.status = if let Some(source) = tc.settings.control_patch_source.as_deref() {
++                        format!(
++                            "Edited imported layout '{}' (control patch/{source}); source is read-only. Save as a new preset to keep changes.",
++                            tc.settings.preset_name
++                        )
++                    } else {
++                        format!(
++                            "Saved {} preset '{}' (controls/{}/{}.json).",
++                            tc.settings.control_style.label(),
++                            tc.settings.preset_name,
++                            tc.settings.control_style.storage_subdir(),
++                            tc.settings.preset_id
++                        )
++                    };
+                     self.control_editor = None;
+                 }
+             }

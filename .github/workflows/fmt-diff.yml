@@ -1,0 +1,40 @@
+name: fmt-diff
+# Horizon PE: ios-guard's formatting (on demand, and when this file changes), with what it would change said as an annotation (its logs
+# can't always be read where the change is made). Reads only; changes nothing.
+on:
+  push:
+    paths:
+      - .github/workflows/fmt-diff.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install rustfmt
+        run: bash tools/ci/rustup_install.sh --profile minimal --component rustfmt
+      - name: Formatting
+        run: |
+          cargo fmt --all || true
+          find crates/horizon-client/src/game -name '*.rs' -print0 | xargs -0 rustfmt --edition 2024 --config skip_children=true || true
+          git diff --stat
+          git diff > fmt.patch
+          if [ -s fmt.patch ]; then
+            # One annotation per 4000-character slice: a single ::error loses its tail.
+            python3 - <<'PY'
+          import subprocess
+          files = subprocess.run(['git', 'diff', '--name-only'], capture_output=True, text=True).stdout.split()
+          for i, f in enumerate(files):
+              d = subprocess.run(['git', 'diff', '--', f], capture_output=True, text=True).stdout
+              for j in range(0, len(d), 4000):
+                  part = d[j:j + 4000]
+                  body = part.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+                  print(f"::error title=fmt {i}-{j}::{body}")
+          PY
+            exit 1
+          fi
