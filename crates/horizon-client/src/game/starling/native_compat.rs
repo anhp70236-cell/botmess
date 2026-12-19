@@ -570,9 +570,9 @@ const OLD_HINT: char = '\u{1f}';
 fn old_hint(label: &str) -> Option<(String, f64, f64, f64, String)> {
     let mut parts = label.splitn(5, OLD_HINT);
     let key = parts.next()?;
-    let min = parts.next()?.parse().ok()?;
-    let max = parts.next()?.parse().ok()?;
-    let step = parts.next()?.parse().ok()?;
+    let min: f64 = parts.next()?.parse().ok()?;
+    let max: f64 = parts.next()?.parse().ok()?;
+    let step: f64 = parts.next()?.parse().ok()?;
     let rest = parts.next()?;
     if key.is_empty()
         || min.partial_cmp(&max) != Some(std::cmp::Ordering::Less)
