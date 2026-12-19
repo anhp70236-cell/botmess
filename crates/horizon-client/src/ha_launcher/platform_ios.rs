@@ -59,7 +59,7 @@ pub fn cache_dir() -> Option<std::path::PathBuf> {
 }
 
 pub fn open_repository() -> bool {
-    open_url("https://github.com/vetcuongje-boop/horizon-pocket-edition-ios")
+    open_url("https://github.com/anhp70236-cell/botmess")
 }
 
 /// The game folder is the app's Documents, already in the Files app; iOS opens no file

@@ -49,6 +49,8 @@ pub fn github_release_asset(url: &str) -> bool {
 /// a fork keeps its own files, which its Catalog names).
 pub fn ios_older_bundle(url: &str) -> bool {
     const REPOSITORY: &str =
+        "https://raw.githubusercontent.com/anhp70236-cell/botmess/";
+    const UPSTREAM_REPO: &str =
         "https://raw.githubusercontent.com/shopifygav222/horizon-pocket-edition-ios/";
     const FOLDER: &str = "/packaging/ios/older-bundles/";
     let own = option_env!("HORIZON_IOS_REPO")
@@ -65,6 +67,7 @@ pub fn ios_older_bundle(url: &str) -> bool {
         .map(|repo| format!("https://raw.githubusercontent.com/{repo}/"));
     let Some(rest) = url
         .strip_prefix(REPOSITORY)
+        .or_else(|| url.strip_prefix(UPSTREAM_REPO))
         .or_else(|| own.as_deref().and_then(|own| url.strip_prefix(own)))
     else {
         return false;

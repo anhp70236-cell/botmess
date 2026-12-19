@@ -2047,7 +2047,7 @@ impl Catalog {
                 if native && cfg!(target_os = "ios") {
                     format!("{}: đã tải mã native, chưa chạy. Vào game → Options → Mods → Build rồi cài IPA mới.",project.title)
                 } else if cfg!(target_os = "ios") && project.kind == Kind::Mod && !native {
-                    format!("{}: đã cài. Đóng hẳn Starling rồi mở lại đúng profile để nạp mod.",project.title)
+                    format!("{}: đã cài. Đóng hẳn Horizon PE rồi mở lại đúng hồ sơ để nạp mod.",project.title)
                 } else if native {
                     format!(
                         "Installed {count} item(s). In the game, Options > Mods > Compile plays \

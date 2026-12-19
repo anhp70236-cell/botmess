@@ -1280,11 +1280,11 @@ impl Game<'_> {
         // Unlock FPS: 260 is the unlimited sentinel, not a 260 FPS ceiling.
         let unlock = IOS_FRAME_POLICY || self.settings.horizon.unlock_fps;
         let limit = if IOS_FRAME_POLICY {
-            let cap = (self.settings.max_fps as i32).clamp(1, 260);
+            let cap = (self.settings.max_fps as i32).clamp(90, 260);
             if self.focused && !context.iconified {
                 cap
             } else {
-                cap.min(30)
+                cap.min(60)
             }
         } else if unlock {
             260
@@ -1338,7 +1338,7 @@ impl Game<'_> {
             let target = if limit >= 260 {
                 highest
             } else {
-                f64::from(limit).min(highest)
+                f64::from(limit).clamp(90.0_f64.min(highest), highest)
             };
             Self::prefer_display_rate(target);
             return;

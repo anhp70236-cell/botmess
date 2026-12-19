@@ -294,7 +294,7 @@ impl Default for Settings {
             particles: 0,
             entity_distance: 1.0,
             entity_shadows: true,
-            biome_blend: 2,
+            biome_blend: if cfg!(target_os = "ios") { 3 } else { 2 },
             graphics_preset: "fancy".into(),
             mipmap_levels: 4,
             weather_radius: 10,
@@ -307,7 +307,7 @@ impl Default for Settings {
             inactivity_fps_limit: "afk".into(),
             bedrock_inventory: true,
             prioritize_chunk_updates: 0,
-            menu_blur: if cfg!(target_os = "ios") { 6 } else { 5 },
+            menu_blur: if cfg!(target_os = "ios") { 7 } else { 5 },
             invert_y: false,
             mouse_wheel_sensitivity: 1.0,
             discrete_scroll: false,
@@ -541,8 +541,12 @@ impl Settings {
             gui_scale: f.int("guiScale").max(0) as u32,
             view_bobbing: f.bool("bobView"),
             gamma: f.double("gamma") as f32,
-            max_fps: f.int("maxFps") as u32,
-            vsync: f.bool("enableVsync"),
+            max_fps: if cfg!(target_os = "ios") {
+                (f.int("maxFps") as u32).max(90)
+            } else {
+                f.int("maxFps") as u32
+            },
+            vsync: !cfg!(target_os = "ios") && f.bool("enableVsync"),
             fullscreen: f.bool("fullscreen"),
             smooth_lighting: f.bool("ao"),
             clouds: f.name("renderClouds"),

@@ -149,7 +149,7 @@ pub(super) fn apply(m: &Mob, s: &State, poses: &mut Poses) {
             motion.lean += (lean - motion.lean) * weight;
             let bank = match next { 10 => -0.075, 11 => 0.075, _ => 0.0 };
             motion.lateral += (sway + bank - motion.lateral) * weight;
-            for (i, pair) in clip.tracks[..8].chunks_exact(2).enumerate() {
+            for (i, pair) in clip.tracks[..8].as_chunks::<2>().0.iter().enumerate() {
                 motion.rotations[i] = motion.rotations[i].slerp(sample(&pair[0],t), weight).normalize();
                 motion.lower[i] = motion.lower[i].slerp(sample(&pair[1],t), weight).normalize();
             }

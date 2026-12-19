@@ -30,7 +30,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// updated from this port's releases (`official_build`).
 const REPO: &str = match option_env!("HORIZON_IOS_REPO") {
     Some(repo) => repo,
-    None => "vetcuongje-boop/horizon-pocket-edition-ios",
+    None => "anhp70236-cell/botmess",
 };
 /// The build being followed, in the private folder: it survives a restart of the app.
 const PENDING_FILE: &str = "mod-build.json";

@@ -727,21 +727,17 @@ fn built_in(id: &str) -> bool {
 /// the next build, and turning it off is the way to stop it without one.
 fn removal_note(native_id: Option<&str>) -> String {
     match native_id {
-        Some(id) if built_in(id) => "It is compiled into this app: removing it turns it off now, \
-            and it leaves the app with your next build (Options > Mods > Build on GitHub). Rather \
-            not rebuild? Cancel, and turn it off in Options > Mods instead."
+        Some(id) if built_in(id) => "Mod này được biên dịch sẵn trong ứng dụng: gỡ bỏ sẽ tắt \
+            mod ngay và không còn chạy trong game. Bạn có thể bật lại bất kỳ lúc nào trong phần Mod."
             .to_owned(),
-        _ => "This deletes its file from your game folder. You can install it again from here."
+        _ => "Thao tác này sẽ xóa tệp mod khỏi thư mục trò chơi. Bạn có thể cài đặt lại từ danh sách."
             .to_owned(),
     }
 }
 
 /// What removing a native mod compiled into the app says once it is done.
 fn removed_built_in(title: &str) -> String {
-    format!(
-        "{title} was removed and turned off. It stays in this app until your next build: \
-         Options > Mods > Build on GitHub."
-    )
+    format!("{title} đã được tắt. Mod này vẫn nằm sẵn trong gói ứng dụng để bạn bật lại khi cần.")
 }
 
 /// A size in words.
