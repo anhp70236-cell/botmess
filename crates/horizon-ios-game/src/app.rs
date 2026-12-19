@@ -450,15 +450,15 @@ impl App {
             log::info!("Horizon: the game ended to start again: asking to reopen the app");
             log::logger().flush();
             let shown = horizon_gamecontroller::notice(
-                &horizon_client::lang::get_or("pocket.restart.title", "Open %s again")
+                &horizon_client::lang::get_or("pocket.restart.title", "Mở lại %s")
                     .replace("%s", name),
                 &horizon_client::lang::get_or(
                     "pocket.restart.message",
-                    "Your game is saved. %s has to start again to go on, and iOS lets no app \
-                     open itself: tap OK, then open %s again.",
+                    "Trò chơi đã được lưu. %s cần khởi động lại để tiếp tục và iOS không cho phép \
+                     ứng dụng tự mở lại: nhấn Đồng ý, sau đó mở lại %s.",
                 )
                 .replace("%s", name),
-                &horizon_client::lang::get_or("gui.ok", "OK"),
+                &horizon_client::lang::get_or("gui.ok", "Đồng ý"),
             );
             if !shown {
                 std::process::exit(0);
@@ -482,14 +482,14 @@ impl App {
         log::info!("Horizon: asking to reopen the app into the game");
         log::logger().flush();
         let shown = horizon_gamecontroller::notice(
-            &horizon_client::lang::get_or("pocket.play.title", "Starting the game"),
+            &horizon_client::lang::get_or("pocket.play.title", "Đang khởi động trò chơi"),
             &horizon_client::lang::get_or(
                 "pocket.play.message",
-                "The launcher is done. %s has to start again to play, and iOS lets no app \
-                 open itself: tap OK, then open %s again.",
+                "Trình khởi chạy đã xong. %s cần khởi động lại để vào chơi và iOS không cho phép \
+                 ứng dụng tự mở lại: nhấn Đồng ý, sau đó mở lại %s.",
             )
             .replace("%s", name),
-            &horizon_client::lang::get_or("gui.ok", "OK"),
+            &horizon_client::lang::get_or("gui.ok", "Đồng ý"),
         );
         if !shown {
             std::process::exit(0);
@@ -546,15 +546,14 @@ impl App {
         self.handler = None;
         let name = horizon_client::APP_NAME;
         let shown = horizon_gamecontroller::notice(
-            &horizon_client::lang::get_or("pocket.crashed.title", "%s stopped").replace("%s", name),
+            &horizon_client::lang::get_or("pocket.crashed.title", "%s đã dừng").replace("%s", name),
             &horizon_client::lang::get_or(
                 "pocket.crashed.message",
-                "The game ran into something it cannot recover from and has to close. Your game \
-                 is saved; open %s again to go on. If it keeps happening, the log in the app's \
-                 Documents/logs folder says what went wrong.",
+                "Trò chơi gặp sự cố không thể khôi phục và cần đóng lại. Dữ liệu đã được lưu; \
+                 mở lại %s để tiếp tục. Nếu lỗi lặp lại, hãy kiểm tra nhật ký trong thư mục Documents/logs.",
             )
             .replace("%s", name),
-            &horizon_client::lang::get_or("gui.ok", "OK"),
+            &horizon_client::lang::get_or("gui.ok", "Đồng ý"),
         );
         if !shown {
             std::process::exit(0);

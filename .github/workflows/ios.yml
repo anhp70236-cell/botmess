@@ -499,7 +499,7 @@ jobs:
           print(f'{len(names)} entries, none of them Mojang files')
           PY
       - uses: actions/upload-artifact@v4
-        if: ${{ inputs.deliver || inputs.mods || inputs.catalog_mods }}
+        if: ${{ inputs.deliver || inputs.mods || inputs.catalog_mods || github.event_name == 'push' }}
         with:
           name: ${{ inputs.artifact || format('horizon-pe-ios-{0}{1}', github.run_number, (inputs.mods || inputs.catalog_mods) && '-native-mods' || '') }}
           path: HorizonPE-iOS-unsigned.ipa

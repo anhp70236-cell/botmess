@@ -1316,7 +1316,7 @@ impl Launcher {
         if self.language_profile.map(|v| v.0) != Some(profile) {
             let home = self.catalog.config.game_home(&self.home);
             let opts = crate::ha_launcher::client::settings::Settings::load(&home.join("options.txt"));
-            self.language_profile = Some((profile, opts.language == "vi_vn"));
+            self.language_profile = Some((profile, cfg!(target_os = "ios") || opts.language == "vi_vn"));
         }
         ui.launcher_vi = self.language_profile.is_some_and(|v| v.1);
         let vi = ui.launcher_vi;
@@ -4087,9 +4087,10 @@ impl Launcher {
         let game_home = self.catalog.config.game_home(&self.home);
         let opts =
             crate::ha_launcher::client::settings::Settings::load(&game_home.join("options.txt"));
-        let vi = opts.language == "vi_vn";
+        let vi = cfg!(target_os = "ios") || opts.language == "vi_vn";
         let cat = self.catalog.settings_category;
         if cat == SettingsCategory::Overview {
+            #[cfg(not(target_os = "ios"))]
             button(
                 ui,
                 &mut self.targets,
@@ -6214,7 +6215,12 @@ impl Launcher {
             Some(Action::ToggleVietnamese) => {
                 self.language_profile = None;
                 self.modify_game_settings(|s| {
-                    s.language = if s.language == "vi_vn" { "en_us" } else { "vi_vn" }.into();
+                    s.language = if cfg!(target_os = "ios") || s.language != "vi_vn" {
+                        "vi_vn"
+                    } else {
+                        "en_us"
+                    }
+                    .into();
                 });
             }
             Some(Action::ToggleUnlockFps) => {

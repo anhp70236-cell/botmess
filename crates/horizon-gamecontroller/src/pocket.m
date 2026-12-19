@@ -349,7 +349,12 @@ static void editRole(UIViewController *parent,NSInteger role);
     [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside]; return b;
 }
 - (void)viewDidLoad {
-    [super viewDidLoad]; self.view.backgroundColor=UIColor.systemBackgroundColor;
+    [super viewDidLoad];
+    self.view.backgroundColor = [UIColor colorWithRed:0.06 green:0.08 blue:0.12 alpha:0.65];
+    UIVisualEffectView *glassBg = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+    glassBg.frame = self.view.bounds;
+    glassBg.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self.view addSubview:glassBg];
     self.tiles=[UIStackView new]; self.tiles.spacing=6; self.tiles.distribution=UIStackViewDistributionFillEqually;
     for (NSInteger i=0;i<7;i++) {
         UIButton *tile=[self button:[self name:i] action:@selector(choose:)]; tile.tag=i;
@@ -469,6 +474,160 @@ static void editRole(UIViewController *parent,NSInteger role) {
     editor.modalPresentationStyle=UIModalPresentationFullScreen;
     [parent presentViewController:editor animated:YES completion:nil];
 }
+static BOOL landscapeGateInstalled;
+static UIView *landscapeGateOverlay;
+static __weak UIWindow *landscapeGateWindow;
+
+static void hp_request_landscape(UIWindow *w) {
+    if (!w) return;
+    if (@available(iOS 16.0, *)) {
+        UIWindowScene *scene = w.windowScene;
+        if (scene) {
+            UIWindowSceneGeometryPreferencesIOS *prefs =
+                [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:UIInterfaceOrientationMaskLandscape];
+            [scene requestGeometryUpdateWithPreferences:prefs errorHandler:^(NSError *error) {
+                (void)error;
+            }];
+        }
+    } else {
+        UIDevice *device = UIDevice.currentDevice;
+        [device setValue:@(UIInterfaceOrientationLandscapeRight) forKey:@"orientation"];
+        [UIViewController attemptRotationToDeviceOrientation];
+    }
+}
+
+static void hp_update_landscape_gate(void) {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ hp_update_landscape_gate(); });
+        return;
+    }
+    UIWindow *w = landscapeGateWindow;
+    if (!w || !w.isKeyWindow) w = window();
+    if (!w) return;
+    landscapeGateWindow = w;
+    CGRect bounds = w.bounds;
+    BOOL isPortrait = bounds.size.height > bounds.size.width + 1.0;
+
+    if (!landscapeGateOverlay) {
+        UIVisualEffectView *blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+        blur.frame = bounds;
+        blur.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        blur.layer.zPosition = 9999;
+        blur.userInteractionEnabled = YES;
+
+        UIVisualEffectView *card = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark]];
+        card.translatesAutoresizingMaskIntoConstraints = NO;
+        card.layer.cornerRadius = 28;
+        card.layer.masksToBounds = YES;
+        card.layer.borderWidth = 1.0;
+        card.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.22].CGColor;
+        card.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.06];
+
+        UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"iphone.landscape"] ?: [UIImage systemImageNamed:@"rotate.right"]];
+        icon.tintColor = [UIColor colorWithRed:0.42 green:0.94 blue:0.78 alpha:0.95];
+        icon.contentMode = UIViewContentModeScaleAspectFit;
+        [icon.heightAnchor constraintEqualToConstant:64].active = YES;
+        [icon.widthAnchor constraintEqualToConstant:64].active = YES;
+
+        CABasicAnimation *pulse = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
+        pulse.fromValue = @(-0.22);
+        pulse.toValue = @(0.22);
+        pulse.duration = 1.1;
+        pulse.autoreverses = YES;
+        pulse.repeatCount = HUGE_VALF;
+        pulse.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        [icon.layer addAnimation:pulse forKey:@"hp_rotate_hint"];
+
+        UILabel *title = [UILabel new];
+        title.text = @"Vui lòng xoay ngang màn hình";
+        title.textAlignment = NSTextAlignmentCenter;
+        title.textColor = [UIColor colorWithWhite:1.0 alpha:0.95];
+        title.font = [UIFont systemFontOfSize:22 weight:UIFontWeightBold];
+        title.numberOfLines = 2;
+
+        UILabel *subtitle = [UILabel new];
+        subtitle.text = @"Xoay ngang thiết bị để vào Horizon PE · Minecraft";
+        subtitle.textAlignment = NSTextAlignmentCenter;
+        subtitle.textColor = [UIColor colorWithWhite:1.0 alpha:0.72];
+        subtitle.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+        subtitle.numberOfLines = 2;
+
+        UILabel *badge = [UILabel new];
+        badge.text = @"  Tự động mở khóa khi xoay ngang  ";
+        badge.textAlignment = NSTextAlignmentCenter;
+        badge.textColor = [UIColor colorWithRed:0.42 green:0.94 blue:0.78 alpha:0.95];
+        badge.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.10];
+        badge.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+        badge.layer.cornerRadius = 11;
+        badge.layer.masksToBounds = YES;
+        badge.layer.borderWidth = 0.8;
+        badge.layer.borderColor = [UIColor colorWithRed:0.42 green:0.94 blue:0.78 alpha:0.35].CGColor;
+        [badge.heightAnchor constraintEqualToConstant:28].active = YES;
+
+        UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[icon, title, subtitle, badge]];
+        stack.axis = UILayoutConstraintAxisVertical;
+        stack.alignment = UIStackViewAlignmentCenter;
+        stack.spacing = 14;
+        stack.translatesAutoresizingMaskIntoConstraints = NO;
+
+        [card.contentView addSubview:stack];
+        [blur.contentView addSubview:card];
+        [NSLayoutConstraint activateConstraints:@[
+            [card.centerXAnchor constraintEqualToAnchor:blur.contentView.centerXAnchor],
+            [card.centerYAnchor constraintEqualToAnchor:blur.contentView.centerYAnchor],
+            [card.widthAnchor constraintLessThanOrEqualToAnchor:blur.contentView.widthAnchor multiplier:0.86],
+            [card.widthAnchor constraintGreaterThanOrEqualToConstant:260],
+            [stack.topAnchor constraintEqualToAnchor:card.contentView.topAnchor constant:28],
+            [stack.bottomAnchor constraintEqualToAnchor:card.contentView.bottomAnchor constant:-26],
+            [stack.leadingAnchor constraintEqualToAnchor:card.contentView.leadingAnchor constant:24],
+            [stack.trailingAnchor constraintEqualToAnchor:card.contentView.trailingAnchor constant:-24],
+        ]];
+        landscapeGateOverlay = blur;
+    }
+
+    if (landscapeGateOverlay.superview != w) {
+        landscapeGateOverlay.frame = bounds;
+        [w addSubview:landscapeGateOverlay];
+    }
+    [w bringSubviewToFront:landscapeGateOverlay];
+
+    if (isPortrait) {
+        landscapeGateOverlay.hidden = NO;
+        landscapeGateOverlay.userInteractionEnabled = YES;
+        [UIView animateWithDuration:0.22 animations:^{
+            landscapeGateOverlay.alpha = 1.0;
+        }];
+        hp_request_landscape(w);
+    } else {
+        landscapeGateOverlay.userInteractionEnabled = NO;
+        [UIView animateWithDuration:0.25 animations:^{
+            landscapeGateOverlay.alpha = 0.0;
+        } completion:^(BOOL finished) {
+            if (landscapeGateWindow && landscapeGateWindow.bounds.size.width >= landscapeGateWindow.bounds.size.height) {
+                landscapeGateOverlay.hidden = YES;
+            }
+        }];
+    }
+}
+
+static void hp_install_landscape_gate(UIWindow *w) {
+    landscapeGateWindow = w;
+    if (!landscapeGateInstalled) {
+        landscapeGateInstalled = YES;
+        [UIDevice.currentDevice beginGeneratingDeviceOrientationNotifications];
+        NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
+        [nc addObserverForName:UIDeviceOrientationDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+            (void)n;
+            hp_update_landscape_gate();
+        }];
+        [nc addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+            (void)n;
+            hp_update_landscape_gate();
+        }];
+    }
+    hp_update_landscape_gate();
+}
+
 int hp_ui(int action,const char *path) {
     if (action==6 && !NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(), ^{invalidate();}); return 1; }
     if (!NSThread.isMainThread) return 0;
@@ -492,6 +651,7 @@ int hp_ui(int action,const char *path) {
         launcherWindow=nil;
         for (int i=0;i<4;i++) [sound[i] stop];
         pointer.hidden=YES;
+        hp_install_landscape_gate(window());
         return 1;
     }
     UIWindow *w=window();
@@ -510,9 +670,9 @@ int hp_ui(int action,const char *path) {
             [w.rootViewController presentViewController:gallery animated:YES completion:nil]; break;
         }
         case 6: invalidate(); break;
-        case 7: gameWindow=w; invalidate(); break;
-        case 8: invalidate(); [gameWindow makeKeyAndVisible]; gameWindow=nil; break;
-        case 9: launcherWindow=w; menus=YES; installObserver(w); break;
+        case 7: gameWindow=w; invalidate(); hp_install_landscape_gate(w); break;
+        case 8: invalidate(); [gameWindow makeKeyAndVisible]; gameWindow=nil; hp_install_landscape_gate(window()); break;
+        case 9: launcherWindow=w; menus=YES; installObserver(w); hp_install_landscape_gate(w); break;
     }
     return 1;
 }
@@ -643,10 +803,15 @@ static BOOL hasStats;
 }
 - (void)viewDidLoad {
     [super viewDidLoad];self.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
-    self.view.backgroundColor=[self paint:2];
-    canvas=[UIView new];canvas.backgroundColor=[UIColor colorWithRed:.12 green:.19 blue:.24 alpha:1];canvas.layer.cornerRadius=12;
+    self.view.backgroundColor=[UIColor colorWithRed:0.06 green:0.08 blue:0.12 alpha:0.62];
+    UIVisualEffectView *glassBg = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+    glassBg.frame = self.view.bounds;
+    glassBg.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self.view addSubview:glassBg];
+    canvas=[UIView new];canvas.backgroundColor=[UIColor colorWithRed:.12 green:.19 blue:.24 alpha:.72];canvas.layer.cornerRadius=12;
+    canvas.layer.borderWidth=1.0; canvas.layer.borderColor=[UIColor colorWithWhite:1.0 alpha:0.18].CGColor;
     [self.view addSubview:canvas];
-    NSArray *names=@[@"60 FPS · 16.7 ms",@"CPU 7 ms",@"GPU 6 ms",@"iPhone · Metal",@"RAM 920 MB",@"Chunks 64",@"Nhiệt: ổn"];
+    NSArray *names=@[@"120 FPS · 8.3 ms",@"CPU 5 ms",@"GPU 6 ms",@"iPhone · Metal",@"RAM 920 MB",@"Cụm 64",@"Nhiệt: ổn"];
     for(int i=0;i<7;i++) {
         UILabel *l=[self label:names[i]];chips[i]=l;l.tag=i;l.textAlignment=NSTextAlignmentCenter;
         l.layer.cornerRadius=6;l.layer.masksToBounds=YES;l.layer.borderColor=UIColor.systemOrangeColor.CGColor;
@@ -654,7 +819,7 @@ static BOOL hasStats;
         [l addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(drag:)]];
         [l addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(pick:)]];
     }
-    tabs=[[UISegmentedControl alloc] initWithItems:@[@"FPS",@"CPU",@"GPU",@"Máy",@"RAM",@"World",@"Nhiệt"]];
+    tabs=[[UISegmentedControl alloc] initWithItems:@[@"FPS",@"CPU",@"GPU",@"Máy",@"RAM",@"Thế giới",@"Nhiệt"]];
     sizeSlider=[UISlider new];sizeSlider.minimumValue=60;sizeSlider.maximumValue=200;
     alphaSlider=[UISlider new];alphaSlider.maximumValue=100; visible=[UISwitch new];
     for(UIControl *c in @[tabs,sizeSlider,alphaSlider,visible]) [c addTarget:self action:@selector(change:) forControlEvents:UIControlEventValueChanged];
@@ -686,13 +851,14 @@ int hp_stats(unsigned char *data,int poll) {
 // Key text goes directly from a secure UIKit field to the existing Keychain hook.
 typedef int (*HPProviderSave)(const char *,const char *,const char *,int);
 int hp_provider(const char *endpoint,const char *model,int anthropic,int saved,int vi,HPProviderSave save) {
+    (void)vi;
     if (!NSThread.isMainThread) return 0;
     UIViewController *root=window().rootViewController;
     if (!root || root.presentedViewController) return 0;
-    NSString *message=saved ? (vi?@"Đã lưu khóa. Để trống để giữ khóa hiện tại.":@"Key saved. Leave blank to keep it.") : (vi?@"Khóa được lưu trong Keychain.":@"Keys are stored in Keychain.");
-    UIAlertController *a=[UIAlertController alertControllerWithTitle:vi?@"Nhà cung cấp AI":@"AI provider" message:message preferredStyle:UIAlertControllerStyleAlert];
+    NSString *message=saved ? @"Đã lưu khóa. Để trống để giữ khóa hiện tại." : @"Khóa được lưu trong Keychain.";
+    UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Nhà cung cấp AI" message:message preferredStyle:UIAlertControllerStyleAlert];
     NSArray *values=@[[NSString stringWithUTF8String:endpoint],[NSString stringWithUTF8String:model],@""];
-    NSArray *labels=@[@"https://…",@"Model",@"API key"];
+    NSArray *labels=@[@"https://…",@"Tên mô hình",@"Khóa API"];
     for (int i=0;i<3;i++) [a addTextFieldWithConfigurationHandler:^(UITextField *f){
         f.placeholder=labels[i]; f.text=values[i]; f.secureTextEntry=(i==2);
         f.autocorrectionType=UITextAutocorrectionTypeNo; f.autocapitalizationType=UITextAutocapitalizationTypeNone;
@@ -704,21 +870,21 @@ int hp_provider(const char *endpoint,const char *model,int anthropic,int saved,i
         if (fields.count!=3) return;
         int result=save(fields[0].text.UTF8String,fields[1].text.UTF8String,fields[2].text.UTF8String,mode);
         fields[2].text=@"";
-        NSString *msg=result==1?(vi?@"Đã lưu":@"Saved"):result==2?(vi?@"Hãy xóa khóa cũ trước khi đổi máy chủ.":@"Remove the existing key before changing endpoint."):(vi?@"Không lưu được. Kiểm tra HTTPS, model và Keychain.":@"Save failed. Check HTTPS, model and Keychain.");
+        NSString *msg=result==1?@"Đã lưu":result==2?@"Hãy xóa khóa cũ trước khi đổi máy chủ.":@"Không lưu được. Kiểm tra HTTPS, mô hình và Keychain.";
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,400*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
             if (root.presentedViewController) return;
-            UIAlertController *notice=[UIAlertController alertControllerWithTitle:@"AI" message:msg preferredStyle:UIAlertControllerStyleAlert];
-            [notice addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+            UIAlertController *notice=[UIAlertController alertControllerWithTitle:@"Trợ lý AI" message:msg preferredStyle:UIAlertControllerStyleAlert];
+            [notice addAction:[UIAlertAction actionWithTitle:@"Đồng ý" style:UIAlertActionStyleDefault handler:nil]];
             [root presentViewController:notice animated:YES completion:nil];
         });
     };
     for(int i=0;i<2;i++) {
-        NSString *name=i?@"Anthropic Messages":@"OpenAI compatible";
-        UIAlertAction *action=[UIAlertAction actionWithTitle:[(vi?@"Lưu · ":@"Save · ") stringByAppendingString:name] style:UIAlertActionStyleDefault handler:^(UIAlertAction *sender){apply(i);}];
+        NSString *name=i?@"Anthropic Messages":@"Tương thích OpenAI";
+        UIAlertAction *action=[UIAlertAction actionWithTitle:[@"Lưu · " stringByAppendingString:name] style:UIAlertActionStyleDefault handler:^(UIAlertAction *sender){apply(i);}];
         [a addAction:action]; if(i==anthropic) a.preferredAction=action;
     }
-    if(saved) [a addAction:[UIAlertAction actionWithTitle:vi?@"Xóa API key":@"Remove API key" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *sender){apply(2);}]];
-    [a addAction:[UIAlertAction actionWithTitle:vi?@"Hủy":@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    if(saved) [a addAction:[UIAlertAction actionWithTitle:@"Xóa khóa API" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *sender){apply(2);}]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Hủy" style:UIAlertActionStyleCancel handler:nil]];
     [root presentViewController:a animated:YES completion:nil]; return 1;
 }
 

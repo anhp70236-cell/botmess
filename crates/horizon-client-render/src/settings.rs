@@ -286,7 +286,7 @@ impl Default for Settings {
             // Vanilla's default, as for an options.txt without the key: a
             // capped frame rate leaves the cores idle when VSync is off.
             max_fps: 120,
-            vsync: true,
+            vsync: !cfg!(target_os = "ios"),
             fullscreen: false,
             smooth_lighting: true,
             clouds: "true".into(),
@@ -307,7 +307,7 @@ impl Default for Settings {
             inactivity_fps_limit: "afk".into(),
             bedrock_inventory: true,
             prioritize_chunk_updates: 0,
-            menu_blur: 5,
+            menu_blur: if cfg!(target_os = "ios") { 6 } else { 5 },
             invert_y: false,
             mouse_wheel_sensitivity: 1.0,
             discrete_scroll: false,
@@ -315,7 +315,7 @@ impl Default for Settings {
             toggle_crouch: false,
             toggle_sprint: false,
             auto_jump: false,
-            language: "en_us".into(),
+            language: if cfg!(target_os = "ios") { "vi_vn".into() } else { "en_us".into() },
             force_unicode: false,
             japanese_glyphs: false,
             chat_visibility: 0,
@@ -589,7 +589,11 @@ impl Settings {
             shader_options: None,
             custom_buttons: Vec::new(),
             auto_jump: f.bool("autoJump"),
-            language: f.string("lang"),
+            language: if cfg!(target_os = "ios") {
+                "vi_vn".into()
+            } else {
+                f.string("lang")
+            },
             force_unicode: f.bool("forceUnicodeFont"),
             japanese_glyphs: f.bool("japaneseGlyphVariants"),
             chat_visibility: f.int("chatVisibility") as u8,

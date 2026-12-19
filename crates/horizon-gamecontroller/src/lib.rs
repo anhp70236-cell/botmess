@@ -365,12 +365,26 @@ mod uikit {
             ];
             let link = link?;
             let rate = max.max(60) as f32;
-            let range = FrameRateRange {
-                minimum: 60.0_f32.min(rate),
-                maximum: rate,
-                preferred: rate,
-            };
-            let _: () = msg_send![&*link, setPreferredFrameRateRange: range];
+            let has_range: bool = msg_send![
+                &*link,
+                respondsToSelector: objc2::sel!(setPreferredFrameRateRange:)
+            ];
+            if has_range {
+                let range = FrameRateRange {
+                    minimum: rate,
+                    maximum: rate,
+                    preferred: rate,
+                };
+                let _: () = msg_send![&*link, setPreferredFrameRateRange: range];
+            } else {
+                let has_fps: bool = msg_send![
+                    &*link,
+                    respondsToSelector: objc2::sel!(setPreferredFramesPerSecond:)
+                ];
+                if has_fps {
+                    let _: () = msg_send![&*link, setPreferredFramesPerSecond: rate as isize];
+                }
+            }
             let run_loop: Option<Retained<AnyObject>> = msg_send![class!(NSRunLoop), mainRunLoop];
             let run_loop = run_loop?;
             let _: () = msg_send![&*link, addToRunLoop: &*run_loop, forMode: NSRunLoopCommonModes];
@@ -380,7 +394,7 @@ mod uikit {
     }
 
     /// Asks the display link for `rate` frames a second instead, the screen's highest at
-    /// most: a ProMotion screen refreshes at it, or at the nearest rate above it that it has.
+    /// most: a ProMotion screen locks strictly to it (or falls back on older iOS).
     /// False before `request_high_frame_rate` made the link, or off the main thread.
     pub fn prefer_frame_rate(rate: f32) -> bool {
         if MainThreadMarker::new().is_none() || !rate.is_finite() {
@@ -392,17 +406,29 @@ mod uikit {
                 return false;
             };
             let rate = rate.clamp(1.0, *max);
-            // Never below the rate: the cap is a most, and a screen slower than it would be
-            // a lower cap.
-            let range = FrameRateRange {
-                minimum: rate,
-                maximum: *max,
-                preferred: rate,
-            };
             // SAFETY: the live display link's documented setter with the struct it takes, on
-            // the main thread.
+            // the main thread. Runtime selector check keeps lower iOS versions safe.
             unsafe {
-                let _: () = msg_send![&**link, setPreferredFrameRateRange: range];
+                let has_range: bool = msg_send![
+                    &**link,
+                    respondsToSelector: objc2::sel!(setPreferredFrameRateRange:)
+                ];
+                if has_range {
+                    let range = FrameRateRange {
+                        minimum: rate,
+                        maximum: rate,
+                        preferred: rate,
+                    };
+                    let _: () = msg_send![&**link, setPreferredFrameRateRange: range];
+                } else {
+                    let has_fps: bool = msg_send![
+                        &**link,
+                        respondsToSelector: objc2::sel!(setPreferredFramesPerSecond:)
+                    ];
+                    if has_fps {
+                        let _: () = msg_send![&**link, setPreferredFramesPerSecond: rate as isize];
+                    }
+                }
             }
             true
         })

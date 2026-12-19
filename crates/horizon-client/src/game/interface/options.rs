@@ -1281,8 +1281,11 @@ impl Game<'_> {
         let unlock = IOS_FRAME_POLICY || self.settings.horizon.unlock_fps;
         let limit = if IOS_FRAME_POLICY {
             let cap = (self.settings.max_fps as i32).clamp(1, 260);
-            let active = if self.focused && !context.iconified { cap } else { cap.min(30) };
-            self.settings.horizon.battery_limit(active, self.title.is_none(), self.focused)
+            if self.focused && !context.iconified {
+                cap
+            } else {
+                cap.min(30)
+            }
         } else if unlock {
             260
         } else {
@@ -1331,12 +1334,13 @@ impl Game<'_> {
             .map_or(60.0, |mhz| f64::from(mhz) / 1000.0);
         // Direct redraws may render to a scratch target between two presents.
         // Pace every such frame, not just frames which acquired a drawable.
-        if !self.settings.vsync {
-            Self::prefer_display_rate(highest);
-            return;
-        }
-        if limit >= 260 {
-            Self::prefer_display_rate(highest);
+        if !self.settings.vsync || limit >= 260 || self.settings.horizon.unlock_fps {
+            let target = if limit >= 260 {
+                highest
+            } else {
+                f64::from(limit).min(highest)
+            };
+            Self::prefer_display_rate(target);
             return;
         }
         let generated = self.settings.horizon.frame_generation

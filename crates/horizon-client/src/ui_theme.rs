@@ -50,31 +50,55 @@ pub mod color {
     fn p() -> &'static OverlayColours {
         &menu_style::get().overlay
     }
-    /// The page, under every veil.
+    /// The page, under every veil (translucent glass on iOS).
     pub fn bg() -> u32 {
-        hex(p().page, 255)
+        if cfg!(target_os = "ios") {
+            hex(p().page, 185)
+        } else {
+            hex(p().page, 255)
+        }
     }
     /// Hover plates, secondary buttons, fields, the segmented track: the
     /// dark palette's soft plate, as ink over the veil so the plates read the
     /// same over any backdrop (over the page colour they are `plate_soft`).
     pub fn raised() -> u32 {
-        hex(p().ink, 20)
+        if cfg!(target_os = "ios") {
+            hex(p().ink, 28)
+        } else {
+            hex(p().ink, 20)
+        }
     }
     /// Pressed plates and a switch that is off (`plate`, the same way).
     pub fn hover() -> u32 {
-        hex(p().ink, 36)
+        if cfg!(target_os = "ios") {
+            hex(p().ink, 46)
+        } else {
+            hex(p().ink, 36)
+        }
     }
     /// One-pixel rules between rows, slider tracks.
     pub fn border() -> u32 {
-        hex(p().rule, 255)
+        if cfg!(target_os = "ios") {
+            hex(p().ink, 52)
+        } else {
+            hex(p().rule, 255)
+        }
     }
     /// Text and selection (`ink`).
     pub fn text() -> u32 {
-        hex(p().ink, 255)
+        if cfg!(target_os = "ios") {
+            hex(p().ink, 240)
+        } else {
+            hex(p().ink, 255)
+        }
     }
     /// Values and secondary text (`ink_soft`).
     pub fn muted() -> u32 {
-        hex(p().ink_soft, 255)
+        if cfg!(target_os = "ios") {
+            hex(p().ink_soft, 215)
+        } else {
+            hex(p().ink_soft, 255)
+        }
     }
     pub fn accent() -> u32 {
         hex(p().accent, 255)
