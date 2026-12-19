@@ -1450,7 +1450,7 @@ fn emit_part_polygons(part: &Part, poses: &Poses, emit: &mut impl FnMut(&super::
     let joint = poses.joint(&part.name);
     for poly in &part.polygons {
         if let Some((pivot, angle)) = joint {
-            super::joints::bend(poly, pivot, angle, emit);
+            super::joints::bend(poly, pivot, angle, &mut *emit);
             continue;
         }
         emit(poly);

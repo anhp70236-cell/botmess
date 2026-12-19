@@ -1053,16 +1053,16 @@ fn done_notice(done: Done, title: &str) -> String {
         // iOS compiles it into the app on GitHub (native_builds_ios.rs), from the Mods page's top.
         Done::NativeMod if cfg!(target_os = "ios") => {
             format!(
-                "{title} is added. Closing the catalog opens the Mods page: press Build at its \
-                 top to play with it."
+                "{title} đã được thêm. Đóng danh mục sẽ mở trang Mod: nhấn Biên dịch ở đầu \
+                 trang để sử dụng."
             )
         }
         Done::NativeMod => {
-            format!("{title} is in. Close this and press Compile on its row to play with it.")
+            format!("{title} đã cài. Đóng trang này và nhấn Biên dịch ở dòng mod để sử dụng.")
         }
-        Done::ContentMod => format!("{title} is in. It loads the next time you start the game."),
-        Done::ResourcePack => format!("{title} is in. Turn it on in Options > Resource Packs."),
-        Done::ShaderPack => format!("{title} is in. Choose it on the Shader Packs page."),
+        Done::ContentMod => format!("{title} đã cài. Mod sẽ nạp ở lần mở lại trò chơi tiếp theo."),
+        Done::ResourcePack => format!("{title} đã cài. Bật gói trong Tùy chọn > Gói tài nguyên."),
+        Done::ShaderPack => format!("{title} đã cài. Chọn shader ở trang Gói Shader."),
     }
 }
 
@@ -1074,14 +1074,14 @@ fn content_h(rows: usize) -> f32 {
 /// What the last line says while a page is on its way.
 fn loading_line(shelf: Shelf, first: bool) -> String {
     let what = match shelf {
-        Shelf::Mods => "mods",
-        Shelf::ResourcePacks => "resource packs",
-        Shelf::ShaderPacks => "shader packs",
+        Shelf::Mods => "mod",
+        Shelf::ResourcePacks => "gói tài nguyên",
+        Shelf::ShaderPacks => "gói shader",
     };
     if first {
-        format!("Loading {what}...")
+        format!("Đang tải {what}...")
     } else {
-        format!("Loading more {what}...")
+        format!("Đang tải thêm {what}...")
     }
 }
 
