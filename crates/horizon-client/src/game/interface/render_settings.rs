@@ -303,8 +303,18 @@ impl Game<'_> {
         let pressure = horizon_gamecontroller::memory_pressure();
         #[cfg(not(target_os = "ios"))]
         let pressure = 0;
-        let want = jetsam::level_for(headroom, jetsam::floors(self.settings.horizon.ram_budget))
-            .max(if pressure >= 2 { 3 } else { pressure });
+        let want = if cfg!(target_os = "ios") {
+            if headroom < 128 << 20 || pressure >= 2 {
+                3
+            } else if headroom < 192 << 20 {
+                1
+            } else {
+                0
+            }
+        } else {
+            jetsam::level_for(headroom, jetsam::floors(self.settings.horizon.ram_budget))
+                .max(if pressure >= 2 { 3 } else { pressure })
+        };
         if want == 0 {
             self.jetsam.level = 0;
             return;

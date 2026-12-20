@@ -479,7 +479,10 @@ impl Game<'_> {
         {
             return PackInputs::default();
         }
-        if !horizon_client::sprites::labpbr_maps() && !compact_materials(&self.settings) {
+        if !cfg!(target_os = "ios")
+            && !horizon_client::sprites::labpbr_maps()
+            && !compact_materials(&self.settings)
+        {
             horizon_client::sprites::set_labpbr_maps(true);
             self.reload_packs();
             return PackInputs::default();

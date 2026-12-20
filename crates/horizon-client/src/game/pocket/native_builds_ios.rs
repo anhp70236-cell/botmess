@@ -915,7 +915,7 @@ impl Game<'_> {
             }
         }
         if !missing && pending.is_none() && untaken.is_empty() && leftover.is_empty() {
-            text(&mut game, "No build needed. Enable a new native mod from the Catalog to build it into the app. Resource packs do not require a build.".to_owned());
+            text(&mut game, "Không cần biên dịch lại. Hãy bật mod mới trong Danh mục để tích hợp vào ứng dụng. Gói tài nguyên không cần biên dịch.".to_owned());
         }
         if let Some((said, red)) = &state.message {
             if *red {

@@ -8438,7 +8438,7 @@ impl Game<'_> {
                 let line = {
                     let free = horizon_client::system_stats::available_now()
                         .map_or_else(|| "--".to_owned(), |b| (b >> 20).to_string());
-                    format!("{line} · {:.0}% · {free} MiB free", reload.progress.fraction()*100.)
+                    format!("{line} · {:.0}% · {free} MiB trống", reload.progress.fraction()*100.)
                 };
                 horizon_client::level_loading::draw_loading_overlay(
                     &mut hud,
