@@ -140,12 +140,25 @@ fn target(game: &Game<'_>) -> Option<(Hit, [i32; 3])> {
     // against is behind the gap on those.
     let sx = if dir[0] >= 0.0 { 1 } else { -1 };
     let sz = if dir[2] >= 0.0 { 1 } else { -1 };
-    let sides: [[i32; 3]; 2] = if dir[0].abs() >= dir[2].abs() {
-        [[sx, 0, 0], [0, 0, sz]]
+    let sy = if dir[1] >= 0.0 { 1 } else { -1 };
+    let sides: [[i32; 3]; 3] = if dir[1].abs() > 0.45 {
+        if dir[0].abs() >= dir[2].abs() {
+            [[0, sy, 0], [sx, 0, 0], [0, 0, sz]]
+        } else {
+            [[0, sy, 0], [0, 0, sz], [sx, 0, 0]]
+        }
+    } else if dir[0].abs() >= dir[2].abs() {
+        [[sx, 0, 0], [0, 0, sz], [0, sy, 0]]
     } else {
-        [[0, 0, sz], [sx, 0, 0]]
+        [[0, 0, sz], [sx, 0, 0], [0, sy, 0]]
     };
-    let levels: &[i32] = if s.lower { &[feet, feet - 1] } else { &[feet] };
+    let levels: &[i32] = if dir[1] > 0.12 {
+        &[feet + 2, feet + 1, feet]
+    } else if s.lower {
+        &[feet, feet - 1, feet + 1]
+    } else {
+        &[feet, feet + 1]
+    };
     let mut t = reach * START;
     let mut last: Option<[i32; 3]> = None;
     while t <= reach {
@@ -160,13 +173,13 @@ fn target(game: &Game<'_>) -> Option<(Hit, [i32; 3])> {
             continue;
         }
         for side in sides {
-            let against = [cell[0] - side[0], cell[1], cell[2] - side[2]];
+            let against = [cell[0] - side[0], cell[1] - side[1], cell[2] - side[2]];
             if !holds(game, against) {
                 continue;
             }
             let point = [
                 f64::from(against[0]) + 0.5 + f64::from(side[0]) * 0.5,
-                f64::from(against[1]) + 0.5,
+                f64::from(against[1]) + 0.5 + f64::from(side[1]) * 0.5,
                 f64::from(against[2]) + 0.5 + f64::from(side[2]) * 0.5,
             ];
             let far = (0..3).map(|i| (point[i] - eye[i]).powi(2)).sum::<f64>();
@@ -227,6 +240,9 @@ pub(super) fn world(game: &Game<'_>, draw: &mut WorldGeometry) {
     let face = if f[0] != 0 {
         let x = if f[0] > 0 { x0 } else { x1 };
         [[x, y0, z0], [x, y1, z0], [x, y1, z1], [x, y0, z1]]
+    } else if f[1] != 0 {
+        let y = if f[1] > 0 { y0 } else { y1 };
+        [[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]]
     } else {
         let z = if f[2] > 0 { z0 } else { z1 };
         [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]]

@@ -1509,7 +1509,7 @@ fn live_switch_of(
 
 #[cfg(target_os = "ios")]
 fn ios_built_in_ids() -> std::collections::BTreeSet<String> {
-    super::super::pocket::native_builds_ios::built_mods()
+    super::native_builds_ios::built_mods()
         .into_iter()
         .map(|(id, _)| id)
         .collect()
