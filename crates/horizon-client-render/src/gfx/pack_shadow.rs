@@ -15,7 +15,7 @@ type Color = wgpu::Color;
 /// the Horizon contributors.
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub(super) fn shadow_side_limit(device_max: u32) -> u32 {
-    device_max.min(4096)
+    device_max.min(2048)
 }
 
 /// The largest shadow map side this device makes: `device_max` here (see the Android one).

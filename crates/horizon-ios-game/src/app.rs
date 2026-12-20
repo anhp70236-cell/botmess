@@ -107,11 +107,11 @@ fn command_line(private: &Path) -> (Vec<String>, Vec<(String, String)>) {
 /// app hold, which iOS enforces by ending the app without a word. Empty when iOS doesn't say.
 fn ram_limit_mb() -> String {
     // What the app holds now (its start: little), and what iOS lets it take beyond that.
-    let held = 64 << 20;
+    let held = 96 << 20;
     horizon_gamecontroller::available_memory()
         .filter(|&available| available > 0)
         .map_or_else(String::new, |available| {
-            (((available + held) / 100 * 85) >> 20).to_string()
+            (((available + held) / 100 * 92) >> 20).to_string()
         })
 }
 

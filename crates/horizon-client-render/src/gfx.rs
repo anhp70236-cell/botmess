@@ -10919,7 +10919,12 @@ impl Renderer {
             || (taa && self.world_post.taa)
             || oit_on
             || native_render::needs().world_depth
-            || fg;
+            || fg
+            || world_primitives;
+        let defer_world_primitives = world_primitives
+            && (pack_post || native_post)
+            && (self.world_post.upscales_pack()
+                || self.output.frame.format == self.world_post.format());
         // The pack's program reads the vertices this frame's draws bind.
         let pack_draws_terrain = pack_terrain && flat_frame == self.pack_terrain_flat;
         // The shadow camera's lists, drawn by the pack's shadow programs.
@@ -11576,7 +11581,7 @@ impl Renderer {
             // route does not draw its part of the world at goes with the next one it reaches.
             let mut primitive_stage = 0;
             // RenderLevelStageEvent.AfterSky: behind every terrain, once this pass drew the sky.
-            if world_primitives && !pack_draws_sky && !pack_draws_terrain {
+            if world_primitives && !defer_world_primitives && !pack_draws_sky && !pack_draws_terrain {
                 self.world_primitives
                     .draw_through(&mut pass, &mut primitive_stage, 0);
                 pass.set_bind_group(0, &self.group, &[]);
@@ -11924,7 +11929,7 @@ impl Renderer {
             }
             // RenderLevelStageEvent.AfterOpaqueBlocks: after solid and cutout terrain, before
             // entities.
-            if world_primitives && !pack_draws_terrain {
+            if world_primitives && !defer_world_primitives && !pack_draws_terrain {
                 self.world_primitives
                     .draw_through(&mut pass, &mut primitive_stage, 1);
                 pass.set_bind_group(0, &self.group, &[]);
@@ -12481,7 +12486,7 @@ impl Renderer {
             }
             // RenderLevelStageEvent.AfterTranslucentBlocks: after translucent terrain, here or
             // OIT's.
-            if world_primitives && !pack_draws_water && !pack_draws_terrain {
+            if world_primitives && !defer_world_primitives && !pack_draws_water && !pack_draws_terrain {
                 self.world_primitives
                     .draw_through(&mut pass, &mut primitive_stage, 2);
                 pass.set_bind_group(0, &self.group, &[]);
@@ -12580,7 +12585,7 @@ impl Renderer {
                 pass.set_bind_group(0, &self.group, &[]);
             }
             // RenderLevelStageEvent.AfterWeather: after the rain and snow this pass drew.
-            if world_primitives && !pack_draws_weather && !oit_on {
+            if world_primitives && !defer_world_primitives && !pack_draws_weather && !oit_on {
                 self.world_primitives
                     .draw_through(&mut pass, &mut primitive_stage, 3);
                 pass.set_bind_group(0, &self.group, &[]);
@@ -12615,7 +12620,7 @@ impl Renderer {
             // Native mods' primitives: after the entities and the rest of the world, into its
             // targets (its resolution, reversed depth and TAA), before the hand
             // (RenderLevelStageEvent.AfterLevel), with any stage not drawn yet.
-            if world_primitives {
+            if world_primitives && !defer_world_primitives {
                 pass.stage(self.own_timing.as_mut(), "mod primitives");
                 self.world_primitives.draw_through(
                     &mut pass,
@@ -12826,6 +12831,49 @@ impl Renderer {
             // Keep the capacity, not the buffers: a page the arena frees must not stay alive
             // here until the next shader-pack frame (or forever once the pack is off).
             self.pack_pages.clear();
+            let window_size = [self.config.width, self.config.height];
+            if pack_draws_terrain {
+                post.unblit_depth(&self.device, &mut encoder, depth);
+                if !upscale && size != window_size {
+                    post.unblit_depth(&self.device, &mut encoder, &self.depth);
+                }
+            }
+            if defer_world_primitives {
+                let (prim_color, prim_depth) = if upscale {
+                    (color, depth)
+                } else if size == window_size {
+                    (&view_target, depth)
+                } else {
+                    (&view_target, &self.depth)
+                };
+                let mut stage = 0;
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("Shader pack mod primitives"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: prim_color,
+                        resolve_target: None,
+                        depth_slice: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: prim_depth,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    ..Default::default()
+                });
+                self.world_primitives.draw_through(
+                    &mut pass,
+                    &mut stage,
+                    world_primitives::STAGES - 1,
+                );
+            }
             self.pack_post = Some((dimension, Some(post)));
             if upscale {
                 self.world_post
@@ -12848,6 +12896,40 @@ impl Renderer {
                 history_reset,
                 native.timing.as_mut(),
             );
+            if defer_world_primitives && self.output.frame.format == self.world_post.format() {
+                let prim_depth = if size == [self.config.width, self.config.height] {
+                    depth
+                } else {
+                    &self.depth
+                };
+                let mut stage = 0;
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("Native shader mod primitives"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &view_target,
+                        resolve_target: None,
+                        depth_slice: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: prim_depth,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    ..Default::default()
+                });
+                self.world_primitives.draw_through(
+                    &mut pass,
+                    &mut stage,
+                    world_primitives::STAGES - 1,
+                );
+            }
         } else if let (Some((_, generated)), Some((_, depth))) = (&fg_frames, &scaled) {
             let world = self
                 .frame_gen

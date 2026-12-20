@@ -254,19 +254,19 @@ impl AutoProfile {
         use horizon_client::system_stats::Tier;
         match Tier::here().unwrap_or(Tier::High) {
             Tier::High => Self {
-                rank: 1,
+                rank: if cfg!(target_os = "ios") { 0 } else { 1 },
                 shadow_resolution: 1024.0,
                 shadow_distance: 64.0,
             },
             Tier::Mid => Self {
                 rank: 0,
-                shadow_resolution: 1024.0,
+                shadow_resolution: if cfg!(target_os = "ios") { 768.0 } else { 1024.0 },
                 shadow_distance: 64.0,
             },
             Tier::Low => Self {
                 rank: 0,
                 shadow_resolution: 512.0,
-                shadow_distance: 64.0,
+                shadow_distance: 48.0,
             },
         }
     }
@@ -343,7 +343,7 @@ impl Game<'_> {
                 "iOS shader switch: headroom={mib} MiB, packs={}",
                 self.settings.resource_packs.len()
             );
-            if mib < 192 {
+            if mib < 96 {
                 self.settings.horizon.shader_pack.clear();
                 self.settings.save(&Self::options_path());
                 self.system_message(Text::colored(

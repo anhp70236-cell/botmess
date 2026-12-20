@@ -770,6 +770,10 @@ pub struct PackPost {
     /// Copies the picture `final` drew at the world's size onto the window: no flip, it is
     /// already in the screen's rows.
     upscale: (wgpu::RenderPipeline, wgpu::BindGroupLayout),
+    /// Copies GL window depth back into Horizon's reverse-Z depth buffer so overlays & mod
+    /// primitives drawn after the shader pack keep accurate world occlusion.
+    unblit_depth: (wgpu::RenderPipeline, wgpu::BindGroupLayout),
+    unblit_depth_group: Option<(wgpu::TextureView, wgpu::BindGroup)>,
     /// The picture `final` draws while the world's size is not the window's.
     final_target: Option<FinalTarget>,
     screen: wgpu::TextureFormat,
@@ -3373,6 +3377,23 @@ impl PackPost {
             &[target(screen)],
             None,
         );
+        let unblit_depth = helper(
+            device,
+            "vs_screen",
+            "fs_unblit_depth",
+            &[texture_entry(
+                1,
+                wgpu::TextureSampleType::Float { filterable: false },
+            )],
+            &[],
+            Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Always),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+        );
         let filterable = |b: usize| {
             formats[b].sample_type(None, Some(device.features()))
                 == Some(wgpu::TextureSampleType::Float { filterable: true })
@@ -3588,6 +3609,8 @@ impl PackPost {
             shadow_every: shadow_every(),
             shadow_wait: 0,
             upscale,
+            unblit_depth,
+            unblit_depth_group: None,
             final_target: None,
             screen,
             uniforms: {
@@ -3627,6 +3650,7 @@ impl PackPost {
         self.rgb_unset = true;
         self.final_target = None;
         self.blit_group = None;
+        self.unblit_depth_group = None;
         self.page_groups.clear();
         for image in &mut self.images {
             image.reset_history();
@@ -5914,6 +5938,53 @@ impl PackPost {
             rp.set_bind_group(0, &group, &[]);
             rp.draw(0..3, 0..1);
         }
+    }
+
+    /// Copies the pack's GL depth (`targets.depth`) back into `dst_depth` (reverse-Z, top-down)
+    /// so mod primitives and `world_drawn` hooks test against terrain drawn by the pack.
+    pub fn unblit_depth(
+        &mut self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        dst_depth: &wgpu::TextureView,
+    ) {
+        let Some(targets) = &self.targets else {
+            return;
+        };
+        if self
+            .unblit_depth_group
+            .as_ref()
+            .is_none_or(|g| g.0 != targets.depth)
+        {
+            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Shader pack unblit depth"),
+                layout: &self.unblit_depth.1,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&targets.depth),
+                }],
+            });
+            self.unblit_depth_group = Some((targets.depth.clone(), group));
+        }
+        let Some((_, group)) = &self.unblit_depth_group else {
+            return;
+        };
+        let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("Shader pack unblit depth"),
+            color_attachments: &[],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: dst_depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(0.0),
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            ..Default::default()
+        });
+        rp.set_pipeline(&self.unblit_depth.0);
+        rp.set_bind_group(0, group, &[]);
+        rp.draw(0..3, 0..1);
     }
 }
 

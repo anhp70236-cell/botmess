@@ -11,9 +11,9 @@ use crate::settings::Settings;
 pub fn floors(budget: RamBudget) -> [u64; 3] {
     const MIB: u64 = 1 << 20;
     match budget.resolved() {
-        RamBudget::Low => [500 * MIB, 350 * MIB, 200 * MIB],
-        RamBudget::Standard | RamBudget::Auto => [400 * MIB, 250 * MIB, 150 * MIB],
-        RamBudget::High => [350 * MIB, 200 * MIB, 120 * MIB],
+        RamBudget::Low => [320 * MIB, 200 * MIB, 110 * MIB],
+        RamBudget::Standard | RamBudget::Auto => [260 * MIB, 160 * MIB, 90 * MIB],
+        RamBudget::High => [220 * MIB, 130 * MIB, 75 * MIB],
     }
 }
 

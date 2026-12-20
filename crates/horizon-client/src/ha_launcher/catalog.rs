@@ -783,6 +783,7 @@ pub struct Catalog {
     transfer_home: PathBuf,
     pub local: Vec<LocalItem>,
     pub bundled_enabled: std::collections::BTreeSet<String>,
+    pub ios_disabled_mods: std::collections::BTreeSet<String>,
     pub sections: [bool; 3],
     pub pending_delete: Option<LocalItem>,
     pub installed_sub_tab: InstalledSubTab,
@@ -878,6 +879,7 @@ impl Catalog {
             transfer_home: config.game_home(home),
             local: vec![],
             bundled_enabled: Default::default(),
+            ios_disabled_mods: Default::default(),
             sections: [true, true, true],
             pending_delete: None,
             installed_sub_tab: InstalledSubTab::Library,
@@ -963,6 +965,7 @@ impl Catalog {
             .collect();
         let on = crate::ha_launcher::client::mod_list::ModList::load(&game);
         self.bundled_enabled = on.enabled.difference(&on.disabled).cloned().collect();
+        self.ios_disabled_mods = on.disabled.clone();
         let settings =
             crate::ha_launcher::client::settings::Settings::load(&game.join("options.txt"));
         let active_shader = horizon_client_render::shader_pack_list::resolve(
@@ -1408,8 +1411,12 @@ impl Catalog {
     pub fn download_label(&self, project: &Project) -> Option<String> {
         #[cfg(target_os = "ios")]
         if let Some(label) = pack_queue::label(&self.transfer_home, project) { return Some(label); }
+        #[cfg(target_os = "ios")]
+        if source_only_mod(project) && ios_built_in_native_ids().contains(&project.id) {
+            return (!self.ios_disabled_mods.contains(&project.id)).then(|| "Đang bật".into());
+        }
         if native_unsupported(project) {
-            return Some("Unsupported".into());
+            return Some("Không tương thích".into());
         }
         if self
             .downloading
@@ -1444,14 +1451,18 @@ impl Catalog {
         None
     }
     pub fn install_button(&self, project: &Project) -> &'static str {
+        #[cfg(target_os = "ios")]
+        if source_only_mod(project) && ios_built_in_native_ids().contains(&project.id) {
+            return "Bật mod";
+        }
         if self
             .failed
             .as_ref()
             .is_some_and(|(source, id)| *source == project.source && *id == project.id)
         {
-            "Retry"
+            "Thử lại"
         } else {
-            "Install"
+            "Cài đặt"
         }
     }
     fn job(&mut self, status: &str, job: impl FnOnce() -> Result<Reply, String> + Send + 'static) {
@@ -1925,7 +1936,12 @@ impl Catalog {
                 browser::horizon::Registry.search(&query).map(|found| {
                     found
                         .into_iter()
-                        .filter(|p| !(source_only_mod(p) && hidden.contains(&p.id)))
+                        .filter(|p| {
+                            !(source_only_mod(p) && hidden.contains(&p.id))
+                                && !(cfg!(target_os = "ios")
+                                    && page == Page::Mods
+                                    && native_unsupported(p))
+                        })
                         .collect()
                 })
             };
@@ -1993,6 +2009,22 @@ impl Catalog {
 
         if native_unsupported(&project) {
             self.status = "Không có bản build tương thích cho mod native này.".into();
+            return;
+        }
+        #[cfg(target_os = "ios")]
+        if source_only_mod(&project) && ios_built_in_native_ids().contains(&project.id) {
+            let game = self.config.game_home(home);
+            let mut on = crate::ha_launcher::client::mod_list::ModList::load(&game);
+            let was_disabled = on.disabled.remove(&project.id);
+            if was_disabled || !on.enabled.contains(&project.id) {
+                on.enabled.insert(project.id.clone());
+            } else {
+                on.enabled.remove(&project.id);
+                on.disabled.insert(project.id.clone());
+            }
+            on.save(&game);
+            self.refresh(home);
+            self.status = format!("Đã bật mod tích hợp sẵn: {}", project.title);
             return;
         }
         if self.busy() || self.download_label(&project).is_some() {

@@ -549,7 +549,12 @@ impl Game<'_> {
                 self.settings.max_fps = saved.max_fps;
                 self.settings.vsync = saved.vsync;
                 self.settings.horizon = saved.horizon;
-                self.settings.mods = saved.mods;
+                self.settings.mods.enabled = saved.mods.enabled;
+                self.settings.mods.disabled = saved.mods.disabled;
+                self.settings.mods.keys = saved.mods.keys;
+                self.settings.mods.wasm_memory_cap_mib = saved.mods.wasm_memory_cap_mib;
+                self.start_mods();
+                self.switch_mods(true);
                 self.apply_ui_settings();
                 if changed {
                     log::info!("Launcher return: reloading {} selected packs", self.settings.resource_packs.len());

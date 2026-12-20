@@ -99,3 +99,14 @@ fn fs_down(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
     }
     return sum;
 }
+
+@fragment
+fn fs_unblit_depth(v: Full) -> @builtin(frag_depth) f32 {
+    let src_size = vec2<i32>(textureDimensions(world_depth));
+    let at = clamp(
+        vec2<i32>(vec2<f32>(src_size) * vec2<f32>(v.uv.x, 1.0 - v.uv.y)),
+        vec2<i32>(0),
+        max(src_size - vec2<i32>(1), vec2<i32>(0)),
+    );
+    return 1.0 - textureLoad(world_depth, at, 0).r;
+}

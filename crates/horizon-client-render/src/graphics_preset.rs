@@ -205,8 +205,8 @@ pub fn apply_perf_mode(mode: PerfMode, s: &mut Settings) {
             g.dynamic_resolution = true;
         }
         PerfMode::Balanced => {
-            s.max_fps = 120;
-            s.vsync = true;
+            s.max_fps = if cfg!(target_os = "ios") { 260 } else { 120 };
+            s.vsync = !cfg!(target_os = "ios");
             s.render_distance = 12;
             s.simulation_distance = 8;
             s.clouds = "fast".into();
@@ -221,7 +221,7 @@ pub fn apply_perf_mode(mode: PerfMode, s: &mut Settings) {
             g.resolution_scale = 100;
             g.fxaa = false;
             g.battery = false;
-            g.target_fps = 60;
+            g.target_fps = if cfg!(target_os = "ios") { 120 } else { 60 };
             g.dynamic_resolution = false;
         }
         PerfMode::Performance => {
@@ -249,6 +249,8 @@ pub fn apply_perf_mode(mode: PerfMode, s: &mut Settings) {
     // extra simulation, overdraw and UI blur on older phones.
     if cfg!(target_os = "ios") && mode == PerfMode::Performance {
         let small = crate::system_stats::device_ram().is_some_and(|n| n <= 4 << 30);
+        s.max_fps = 260;
+        s.vsync = false;
         s.menu_blur = 0;
         s.render_distance = if small { 8 } else { 12 };
         s.simulation_distance = if small { 5 } else { 6 };
@@ -258,7 +260,7 @@ pub fn apply_perf_mode(mode: PerfMode, s: &mut Settings) {
         s.clouds = "false".into();
         g.resolution_scale = if small { 85 } else { 100 };
         g.dynamic_resolution = true;
-        g.target_fps = if small { 60 } else { 120 };
+        g.target_fps = 120;
     }
     s.graphics_preset = "custom".into();
     g.dither_cutout_mips = false;
@@ -289,11 +291,11 @@ pub fn apply_ram_budget(budget: RamBudget, s: &mut Settings) {
     let g = &mut s.horizon;
     g.ram_budget = budget;
     let (texture, upload, lod, workers) = match budget.resolved() {
-        RamBudget::Low => (256, 1536, 0, 2),
-        RamBudget::Standard => (512, 3072, 4, 0),
-        RamBudget::High => (1024, 6144, 8, 0),
+        RamBudget::Low => (384, 3072, 2, 2),
+        RamBudget::Standard => (768, 6144, 6, 0),
+        RamBudget::High => (1536, 12288, 12, 0),
         // `resolved` never answers Auto; Standard's, defensively.
-        RamBudget::Auto => (512, 3072, 4, 0),
+        RamBudget::Auto => (768, 6144, 6, 0),
     };
     g.texture_budget_mib = texture;
     g.upload_budget_kib = upload;

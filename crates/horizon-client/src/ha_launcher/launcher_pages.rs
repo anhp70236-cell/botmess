@@ -2074,7 +2074,7 @@ impl Launcher {
                 let rich_summary = if crate::ha_launcher::catalog::native_unsupported(p) {
                     "Không có bản build tương thích."
                 } else if cfg!(target_os = "ios") && crate::ha_launcher::catalog::source_only_mod(p) {
-                    "Native · Tải xong cần vào Options → Mods → Build và cài IPA mới."
+                    "Mod tích hợp sẵn · Bật để dùng ngay trong game."
                 } else {
                     self.catalog
                         .enriched_summaries
@@ -2100,13 +2100,13 @@ impl Launcher {
                 );
                 let meta_tag = if p.downloads > 0 {
                     format!(
-                        "{} • {} downloads • Tap for versions & screenshots",
+                        "{} • {} lượt tải • Chạm để xem chi tiết",
                         p.source.label(),
                         format_downloads(p.downloads)
                     )
                 } else {
                     format!(
-                        "{} • Tap for versions, description & screenshots",
+                        "{} • Chạm để xem phiên bản & mô tả",
                         p.source.label()
                     )
                 };
@@ -2133,7 +2133,11 @@ impl Launcher {
                         my3_surface_high(),
                     );
                     ui.icon(
-                        if state == "Installed" { Icon::Check } else { Icon::ChevronDown },
+                        if state == "Installed" || state == "Đang bật" {
+                            Icon::Check
+                        } else {
+                            Icon::ChevronDown
+                        },
                         btn_rect[0] + 10.0,
                         btn_rect[1] + 11.0,
                         15.0,
@@ -2168,7 +2172,7 @@ impl Launcher {
                 &mut ui,
                 &mut self.targets,
                 [content_x, pager_y, 102.0, 32.0],
-                "Previous",
+                "Trước",
                 Action::Previous,
                 false,
             );
@@ -2176,7 +2180,7 @@ impl Launcher {
                 &mut ui,
                 &mut self.targets,
                 [content_x + 110.0, pager_y, 102.0, 32.0],
-                "Next",
+                "Sau",
                 Action::Next,
                 false,
             );
@@ -3534,16 +3538,20 @@ impl Launcher {
                 .map_or_else(|| "Latest".to_owned(), |v| v.number.clone());
             if let Some(bundled) = modal.bundled_id {
                 if self.catalog.bundled_enabled.contains(bundled) {
-                    "Installed (Tap to Disable)".to_owned()
+                    "Đã bật (Chạm để tắt)".to_owned()
                 } else {
-                    format!("Enable Built-in ({version})")
+                    format!("Bật mod tích hợp ({version})")
                 }
             } else if crate::ha_launcher::catalog::native_unsupported(&modal.project) {
                 "Không có bản build tương thích".to_owned()
             } else if let Some(state) = self.catalog.download_label(&modal.project) {
-                state
+                if state == "Installed" {
+                    "Đã cài đặt".to_owned()
+                } else {
+                    state
+                }
             } else {
-                format!("Download {} ({version})", modal.project.kind.label())
+                format!("Tải {} ({version})", modal.project.kind.label())
             }
         }) else {
             return;

@@ -1280,11 +1280,15 @@ impl Game<'_> {
         // Unlock FPS: 260 is the unlimited sentinel, not a 260 FPS ceiling.
         let unlock = IOS_FRAME_POLICY || self.settings.horizon.unlock_fps;
         let limit = if IOS_FRAME_POLICY {
-            let cap = (self.settings.max_fps as i32).clamp(90, 260);
+            let cap = if self.settings.max_fps >= 120 || self.settings.horizon.unlock_fps {
+                260
+            } else {
+                (self.settings.max_fps as i32).clamp(90, 260)
+            };
             if self.focused && !context.iconified {
                 cap
             } else {
-                cap.min(60)
+                cap.min(90)
             }
         } else if unlock {
             260
@@ -1331,14 +1335,14 @@ impl Game<'_> {
             .as_ref()
             .and_then(|w| w.current_monitor())
             .and_then(|m| m.refresh_rate_millihertz())
-            .map_or(60.0, |mhz| f64::from(mhz) / 1000.0);
+            .map_or(120.0, |mhz| (f64::from(mhz) / 1000.0).max(120.0));
         // Direct redraws may render to a scratch target between two presents.
         // Pace every such frame, not just frames which acquired a drawable.
         if !self.settings.vsync || limit >= 260 || self.settings.horizon.unlock_fps {
             let target = if limit >= 260 {
                 highest
             } else {
-                f64::from(limit).clamp(90.0_f64.min(highest), highest)
+                f64::from(limit).clamp(90.0, highest)
             };
             Self::prefer_display_rate(target);
             return;
