@@ -6,8 +6,8 @@
 //! Culling, which follow the machine and the look the player picked, and Translucent
 //! Batching, on unless the player turned it off.
 use super::{
-    EntityCullingMode, GpuCullingMode, ParticleCullingMode, PerfMode, Preset, RamBudget,
-    Upscaling,
+    EntityCullingMode, FrameGeneration, GpuCullingMode, ParticleCullingMode, PerfMode, Preset,
+    RamBudget, Upscaling,
 };
 use crate::settings::Settings;
 
