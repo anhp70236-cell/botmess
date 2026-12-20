@@ -35,14 +35,16 @@ impl Kind {
                     || lower.ends_with(".hnmod")
                     || lower.ends_with(".jar")
                     || lower.ends_with(".zip")
+                    || lower.ends_with(".mcpack")
+                    || lower.ends_with(".mcaddon")
             }
-            Self::Packs => lower.ends_with(".zip"),
+            Self::Packs => lower.ends_with(".zip") || lower.ends_with(".mcpack"),
             Self::Shaders => lower.ends_with(".zip") || lower.ends_with(".hshader"),
         }
     }
 }
-pub const MAX_INPUT: u64 = 256 << 20;
-const MAX_EXPANDED: u64 = 512 << 20;
+pub const MAX_INPUT: u64 = 1024 << 20;
+const MAX_EXPANDED: u64 = 2048 << 20;
 pub fn plain_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 180
@@ -73,9 +75,12 @@ pub fn validate(
     let is_jar_or_zip_mod = kind == Kind::Mods
         && (lower_name.ends_with(".jar")
             || lower_name.ends_with(".zip")
-            || lower_name.ends_with(".hnmod"));
+            || lower_name.ends_with(".hnmod")
+            || lower_name.ends_with(".mcpack")
+            || lower_name.ends_with(".mcaddon"));
+    let is_mcpack_pack = kind == Kind::Packs && lower_name.ends_with(".mcpack");
     if file.metadata()?.len() > MAX_INPUT {
-        return Err("Import exceeds 256 MiB".into());
+        return Err("Import exceeds 1024 MiB".into());
     }
     let mut zip = zip::ZipArchive::new(file)?;
     if zip.len() > 32768 {
@@ -111,7 +116,7 @@ pub fn validate(
         if total > MAX_EXPANDED {
             return Err("Expanded archive exceeds 512 MiB".into());
         }
-        pack |= raw == "pack.mcmeta";
+        pack |= raw == "pack.mcmeta" || (is_mcpack_pack && raw == "manifest.json");
         native_shader |= raw == "horizon-shaders.toml";
         shader |= native_shader
             || raw.starts_with("shaders/")

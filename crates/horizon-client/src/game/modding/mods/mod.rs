@@ -1833,7 +1833,11 @@ impl Game<'_> {
                 }
                 let file = path.file_name().unwrap_or_default().to_string_lossy();
                 let lower = file.to_ascii_lowercase();
-                if !(lower.ends_with(".jar") || lower.ends_with(".zip")) {
+                if !(lower.ends_with(".jar")
+                    || lower.ends_with(".zip")
+                    || lower.ends_with(".mcpack")
+                    || lower.ends_with(".mcaddon"))
+                {
                     continue;
                 }
                 let id = path
@@ -1849,6 +1853,8 @@ impl Game<'_> {
                     title: file.into_owned(),
                     description: if lower.ends_with(".jar") {
                         "Java Mod (.jar) đã nạp trong horizon-mods/".to_owned()
+                    } else if lower.ends_with(".mcpack") || lower.ends_with(".mcaddon") {
+                        "Bedrock Mod/Addon đã nạp trong horizon-mods/".to_owned()
                     } else {
                         "Mod Archive (.zip) đã nạp trong horizon-mods/".to_owned()
                     },

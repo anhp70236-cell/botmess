@@ -139,7 +139,7 @@ jobs:
       # First, so a mod id that isn't one stops the run in seconds.
       - name: Fetch and check the native mods
         env:
-          MODS: ${{ inputs.mods || 'appleskin armor_status biomecompass connected_textures coords_hud dynamiclights enchantmenthints jade rightharvest shulker_peek smartf3 status_effect_hud treefall waymap zoom block_debris sound_physics freecam freelook vein_miner footsteps death_coords durability_notifier day_clock liteminer orbital chat_animation horizon_physics mod_menu fence_perch toggle_sprint eatinganimation block_counter low_health_alert fps_hud accurate_block_placement bridgingmod_pe light_overlay auto_tool' }}
+          MODS: ${{ inputs.mods || 'appleskin armor_status biomecompass connected_textures coords_hud dynamiclights enchantmenthints jade rightharvest shulker_peek smartf3 status_effect_hud treefall waymap zoom block_debris sound_physics freecam freelook vein_miner footsteps death_coords durability_notifier day_clock liteminer orbital chat_animation horizon_physics mod_menu fence_perch toggle_sprint eatinganimation block_counter low_health_alert fps_hud accurate_block_placement bridgingmod_pe light_overlay auto_tool lively_hands punchy_pe' }}
         run: |
           set -euo pipefail -f
           # The registry is asked only for a mod that is not in native-mods/: without it, those are all there are.
@@ -412,7 +412,7 @@ jobs:
             --minecraft .local/ios-cache/minecraft --work /Volumes/StarlingPrep/work
       - name: Bundle it
         env:
-          OLDER_MODS: ${{ inputs.older_mods || (github.event_name == 'push' && 'chat_animation horizon_physics mod_menu fence_perch toggle_sprint eatinganimation block_counter low_health_alert fps_hud accurate_block_placement bridgingmod_pe' || '') }}
+          OLDER_MODS: ${{ inputs.older_mods || (github.event_name == 'push' && 'chat_animation horizon_physics mod_menu fence_perch toggle_sprint eatinganimation block_counter low_health_alert fps_hud accurate_block_placement bridgingmod_pe lively_hands punchy_pe' || '') }}
         run: |
           set -euo pipefail
           command -v xcodegen >/dev/null || brew install xcodegen

@@ -986,7 +986,9 @@ impl Catalog {
                         || (kind == crate::ha_launcher::client::content_files::Kind::Mods
                             && (name.to_ascii_lowercase().ends_with(".jar")
                                 || name.to_ascii_lowercase().ends_with(".zip")
-                                || name.to_ascii_lowercase().ends_with(".hnmod"))));
+                                || name.to_ascii_lowercase().ends_with(".hnmod")
+                                || name.to_ascii_lowercase().ends_with(".mcpack")
+                                || name.to_ascii_lowercase().ends_with(".mcaddon"))));
                 if !valid {
                     continue;
                 }
@@ -1018,6 +1020,10 @@ impl Catalog {
                     "Native Mod (.hnmod)"
                 } else if name.ends_with(".jar") {
                     "Java Mod (.jar)"
+                } else if name.ends_with(".mcpack") {
+                    "Bedrock Mod/Pack (.mcpack)"
+                } else if name.ends_with(".mcaddon") {
+                    "Bedrock Addon (.mcaddon)"
                 } else if name.ends_with(".zip") && kind == crate::ha_launcher::client::content_files::Kind::Mods {
                     "Mod Archive (.zip)"
                 } else if name.ends_with(".hshader") {
@@ -2460,7 +2466,6 @@ impl Catalog {
     }
 }
 
-#[cfg(not(target_os = "ios"))]
 fn install_modrinth_jar_fallback(
     source: &dyn browser::Source,
     project: &Project,
