@@ -21,11 +21,45 @@ pub fn source_only_mod(project: &Project) -> bool {
 /// instead of installing. A game made of Rust libraries (the dylib Preview) plays one: installed
 /// into `horizon-native-mods/` as the in-game catalog does, then the game's Options > Mods Compile
 /// takes its library from Compile v2's store.
+#[cfg(target_os = "ios")]
+fn ios_built_in_native_ids() -> &'static std::collections::BTreeSet<String> {
+    static IDS: std::sync::OnceLock<std::collections::BTreeSet<String>> = std::sync::OnceLock::new();
+    IDS.get_or_init(|| {
+        let mut ids = std::collections::BTreeSet::new();
+        let Ok(exe) = std::env::current_exe() else {
+            return ids;
+        };
+        for name in ["native-mods.json", "catalog-mods.json", "built-older-mods.json"] {
+            let Ok(text) = std::fs::read_to_string(exe.with_file_name(name)) else {
+                continue;
+            };
+            let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+                continue;
+            };
+            if let Some(mods) = value.get("mods").and_then(|v| v.as_array()) {
+                for item in mods {
+                    if let Some(id) = item.get("id").and_then(|v| v.as_str()) {
+                        ids.insert(id.to_owned());
+                    }
+                }
+            }
+        }
+        ids
+    })
+}
+
 pub fn native_unsupported(project: &Project) -> bool {
     #[cfg(target_os = "ios")]
     {
         use horizon_client::mod_builds;
-        source_only_mod(project) && !mod_builds::older().contains_key(&project.id)
+        if !source_only_mod(project) {
+            return false;
+        }
+        let has_service = option_env!("HORIZON_MOD_BUILDS_URL").is_some_and(|u| !u.is_empty());
+        if !has_service {
+            return !ios_built_in_native_ids().contains(&project.id);
+        }
+        !mod_builds::older().contains_key(&project.id)
             && !(mod_builds::sdk_version(&project.id).is_some()
                 && mod_builds::buildable_known().contains(&project.id))
     }
@@ -424,10 +458,12 @@ impl Config {
         } else if self.battery_perf_mode {
             settings.render_distance = settings.render_distance.min(8);
             settings.simulation_distance = settings.simulation_distance.min(5);
-            settings.max_fps = settings.max_fps.min(60);
-            settings.vsync = true;
+            if !cfg!(target_os = "ios") {
+                settings.max_fps = settings.max_fps.min(60);
+                settings.vsync = true;
+            }
             settings.menu_blur = 0;
-        } else if !cfg!(target_os = "ios") && self.max_fps_mode {
+        } else if self.max_fps_mode {
             settings.max_fps = 260;
             settings.vsync = false;
         }

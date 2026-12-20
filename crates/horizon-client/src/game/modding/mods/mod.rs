@@ -1507,12 +1507,26 @@ fn live_switch_of(
     }
 }
 
+#[cfg(target_os = "ios")]
+fn ios_built_in_ids() -> std::collections::BTreeSet<String> {
+    super::super::pocket::native_builds_ios::built_mods()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect()
+}
+
+#[cfg(not(target_os = "ios"))]
+fn ios_built_in_ids() -> std::collections::BTreeSet<String> {
+    std::collections::BTreeSet::new()
+}
+
 /// Installed native mods not compiled into this executable get an explanatory row.
 fn not_built(
     dir: &std::path::Path,
     built: &[mod_api::__private::native::BuiltMod],
     rows: &[Installed],
 ) -> Vec<Installed> {
+    let ios_built = ios_built_in_ids();
     let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)
         .map(|d| d.flatten().map(|e| e.path()).collect())
         .unwrap_or_default();
@@ -1547,7 +1561,7 @@ fn not_built(
         };
         let (id, version) = (bundle.id().to_owned(), bundle.version());
         let listed = rows.iter().chain(&out).any(|row| row.id == id);
-        if !listed && !built.iter().any(|b| b.id == id) {
+        if !listed && !built.iter().any(|b| b.id == id) && !ios_built.contains(&id) {
             out.push(Installed {
                 title: format!("{} {version}", display_name(&id)),
                 id,

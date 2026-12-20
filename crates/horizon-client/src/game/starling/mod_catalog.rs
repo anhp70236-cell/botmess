@@ -2041,13 +2041,19 @@ impl Game<'_> {
                     // The older-format mods this release builds, which the registry lists no
                     // more, join its index with entries of their own.
                     starling_catalog::add_projects(&horizon_client::mod_builds::phone_catalog());
-                    starling_catalog::only_native_mods(
-                        horizon_client::mod_builds::buildable()
-                            .iter()
-                            .filter(|id| horizon_client::mod_builds::sdk_version(id).is_some())
-                            .chain(horizon_client::mod_builds::older().keys())
-                            .cloned(),
-                    );
+                    if option_env!("HORIZON_MOD_BUILDS_URL").is_some_and(|u| !u.is_empty()) {
+                        starling_catalog::only_native_mods(
+                            horizon_client::mod_builds::buildable()
+                                .iter()
+                                .filter(|id| horizon_client::mod_builds::sdk_version(id).is_some())
+                                .chain(horizon_client::mod_builds::older().keys())
+                                .cloned(),
+                        );
+                    } else {
+                        starling_catalog::only_native_mods(
+                            built_in_mods().into_iter().map(|(id, _)| id),
+                        );
+                    }
                     // And only the content mods without code: one with WebAssembly can't run
                     // in an iPhone app (horizon_client::mod_builds::runnable_content).
                     if let Some(content) = horizon_client::mod_builds::runnable_content() {

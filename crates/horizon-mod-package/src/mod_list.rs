@@ -44,7 +44,7 @@ pub const NOT_BUILT: &str =
 /// Mods page's top builds (game/pocket/native_builds_ios.rs, docs/ios.md).
 #[cfg(target_os = "ios")]
 pub const NOT_BUILT: &str =
-    "Installed, not in this app yet: tap Build below to make the app with it.";
+    "Đã cài đặt nhưng chưa tích hợp vào ứng dụng này.";
 /// [`NOT_BUILT`] in the player's language, as the Mods page's tooltip says it.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub const NOT_BUILT_TIP: &str = "horizon.mods.not_built_tip";

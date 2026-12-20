@@ -533,7 +533,7 @@ jobs:
           import plistlib, sys
           with open(sys.argv[1], 'rb') as f:
               signed = plistlib.load(f)
-          expected = 'STARLING18.starling.ios.vetcuongje'
+          expected = 'STARLING18.com.horizonpe.ios'
           if signed.get('application-identifier') != expected or signed.get('keychain-access-groups') != [expected]:
               raise SystemExit('Missing or incorrect TrollStore Keychain identity')
           for key in ('increased-memory-limit', 'extended-virtual-addressing'):

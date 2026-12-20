@@ -1217,11 +1217,23 @@ impl Graphics {
             far_detail: FarDetail::Full,
             blue_map: crate::bluemap::Settings::default(),
             cave_culling: true,
-            gpu_culling: GpuCullingMode::Off,
+            gpu_culling: if cfg!(target_os = "ios") {
+                GpuCullingMode::Auto
+            } else {
+                GpuCullingMode::Off
+            },
             entity_culling: EntityCullingMode::Off,
             entity_culling_precheck: 64,
-            particle_culling: ParticleCullingMode::Off,
-            leaf_culling: LeafCullingMode::Off,
+            particle_culling: if cfg!(target_os = "ios") {
+                ParticleCullingMode::Asynchronous
+            } else {
+                ParticleCullingMode::Off
+            },
+            leaf_culling: if cfg!(target_os = "ios") {
+                LeafCullingMode::Hidden
+            } else {
+                LeafCullingMode::Off
+            },
             opaque_ice: false,
             cache_shulker_boxes: false,
             // Sign text has used its renderer cache independently of the new model caches.
@@ -1265,10 +1277,14 @@ impl Graphics {
             hdr_failed_start: None,
             battery: false,
             unlock_fps: cfg!(target_os = "ios"),
-            perf_mode: PerfMode::Balanced,
+            perf_mode: if cfg!(target_os = "ios") {
+                PerfMode::Performance
+            } else {
+                PerfMode::Balanced
+            },
             ram_budget: RamBudget::Auto,
             jetsam_guard: true,
-            shadow_cache: false,
+            shadow_cache: cfg!(target_os = "ios"),
             api: GraphicsApi::Auto,
             translucent_batching: true,
             hdr_smooth_gradients: true,
@@ -1770,6 +1786,17 @@ pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::set
     // Leaf faces behind two leaf layers go, the crowns look the same: render distance 8 with
     // LOD distance 128 at Mobile went from 18.7 to 15.5 ms of GPU on the same phone.
     g.leaf_culling = LeafCullingMode::Hidden;
+    if cfg!(target_os = "ios") {
+        s.vsync = false;
+        s.clouds = "true".into();
+        s.smooth_lighting = true;
+        s.biome_blend = 3;
+        g.gpu_culling = GpuCullingMode::Auto;
+        g.particle_culling = ParticleCullingMode::Asynchronous;
+        g.shadow_cache = true;
+        g.unlock_fps = true;
+        g.perf_mode = PerfMode::Performance;
+    }
 }
 
 /// A phone that started before every tier began at the window's own size: the 70% (Low tier) or

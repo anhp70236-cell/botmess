@@ -10,7 +10,7 @@ use crate::starling_releases::{Update, newer};
 
 /// The repository the releases come out in, as GitHub's API names it. This fork's own: its
 /// releases (with its own built-in native mods) are the ones its apps are offered.
-pub const REPOSITORY: &str = "vetcuongje-boop/horizon-pocket-edition-ios";
+pub const REPOSITORY: &str = "anhp70236-cell/botmess";
 
 /// An edition of the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

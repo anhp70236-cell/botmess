@@ -1043,7 +1043,7 @@ impl Game<'_> {
         }
         let Some(service) = mod_builds::service() else {
             return Some((
-                "This build of the app has no build service to ask.".to_owned(),
+                "Bản dựng này đã tích hợp sẵn toàn bộ mod; không cần biên dịch thêm.".to_owned(),
                 true,
             ));
         };

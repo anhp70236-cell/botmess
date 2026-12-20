@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Horizon Pocket Edition, "Starling iOS" under its icon (packaging/ios/project.yml's HorizonPE target,
+  Horizon Pocket Edition, "Horizon PE" under its icon (packaging/ios/project.yml's HorizonPE target,
   IOS-SYNC.md): an iOS port of Horizon (Minecraft: Java Edition in Rust) based on Starling, Horizon's Android
   port, drawn with Metal. Its executable, HorizonPE, is the cross-compiled `horizon-ios-game` binary; its
-  bundle identifier is starling.ios.vetcuongje. A separate app from Horizon's iOS app (dev.horizon.game): both
+  bundle identifier is com.horizonpe.ios. A separate app from Horizon's iOS app (dev.horizon.game): both
   install side by side, and the setup brings Horizon's worlds over.
 
   There is no principal class, no nib and no storyboard, on purpose: winit's iOS backend passes its own
@@ -32,7 +32,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Starling iOS</string>
+	<string>Horizon PE</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
