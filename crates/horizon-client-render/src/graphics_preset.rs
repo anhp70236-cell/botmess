@@ -253,7 +253,7 @@ pub fn apply_perf_mode(mode: PerfMode, s: &mut Settings) {
         s.vsync = false;
         s.menu_blur = 0;
         s.render_distance = if small { 8 } else { 12 };
-        s.simulation_distance = if small { 5 } else { 6 };
+        s.simulation_distance = if small { 4 } else { 6 };
         s.entity_shadows = false;
         s.particles = 1;
         s.biome_blend = 0;
@@ -261,6 +261,7 @@ pub fn apply_perf_mode(mode: PerfMode, s: &mut Settings) {
         g.resolution_scale = if small { 85 } else { 100 };
         g.dynamic_resolution = true;
         g.target_fps = 120;
+        g.frame_generation = FrameGeneration::Fsr31;
     }
     s.graphics_preset = "custom".into();
     g.dither_cutout_mips = false;

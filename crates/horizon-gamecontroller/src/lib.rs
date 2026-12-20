@@ -406,7 +406,7 @@ mod uikit {
             let Some((link, max)) = slot.as_ref() else {
                 return false;
             };
-            let floor = 90.0_f32.min(*max);
+            let floor = 80.0_f32.min(*max);
             let rate = rate.clamp(floor, *max);
             // SAFETY: the live display link's documented setter with the struct it takes, on
             // the main thread. Runtime selector check keeps lower iOS versions safe.

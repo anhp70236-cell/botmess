@@ -1283,12 +1283,12 @@ impl Game<'_> {
             let cap = if self.settings.max_fps >= 120 || self.settings.horizon.unlock_fps {
                 260
             } else {
-                (self.settings.max_fps as i32).clamp(90, 260)
+                (self.settings.max_fps as i32).clamp(80, 260)
             };
             if self.focused && !context.iconified {
                 cap
             } else {
-                cap.min(90)
+                cap.min(80)
             }
         } else if unlock {
             260
@@ -1342,7 +1342,7 @@ impl Game<'_> {
             let target = if limit >= 260 {
                 highest
             } else {
-                f64::from(limit).clamp(90.0, highest)
+                f64::from(limit).clamp(80.0, highest)
             };
             Self::prefer_display_rate(target);
             return;

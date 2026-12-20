@@ -1825,6 +1825,39 @@ impl Game<'_> {
         let native_dir = Self::game_dir().join(mod_list::NATIVE_DIR);
         let unbuilt = not_built(&native_dir, built, &self.settings.mods.installed);
         self.settings.mods.installed.extend(unbuilt);
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !path.is_file() {
+                    continue;
+                }
+                let file = path.file_name().unwrap_or_default().to_string_lossy();
+                let lower = file.to_ascii_lowercase();
+                if !(lower.ends_with(".jar") || lower.ends_with(".zip")) {
+                    continue;
+                }
+                let id = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or(&file)
+                    .to_owned();
+                if self.settings.mods.installed.iter().any(|m| m.id == id || m.title == file) {
+                    continue;
+                }
+                self.settings.mods.installed.push(Installed {
+                    id: id.clone(),
+                    title: file.into_owned(),
+                    description: if lower.ends_with(".jar") {
+                        "Java Mod (.jar) đã nạp trong horizon-mods/".to_owned()
+                    } else {
+                        "Mod Archive (.zip) đã nạp trong horizon-mods/".to_owned()
+                    },
+                    problem: None,
+                    dev: false,
+                    native: None,
+                });
+            }
+        }
         self.mods.report_refusals(&mut self.settings.mods.installed);
         #[cfg(any(target_os = "android", target_os = "ios"))]
         self.offer_compile();

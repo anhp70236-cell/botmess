@@ -106,12 +106,13 @@ fn command_line(private: &Path) -> (Vec<String>, Vec<(String, String)>) {
 /// lower render distance, before the game would hold more), in MiB: 85% of what iOS lets this
 /// app hold, which iOS enforces by ending the app without a word. Empty when iOS doesn't say.
 fn ram_limit_mb() -> String {
-    // What the app holds now (its start: little), and what iOS lets it take beyond that.
+    // What the app holds now (its start: little), plus iOS compressed/virtual RAM headroom.
     let held = 96 << 20;
+    let virtual_ram = 384 << 20;
     horizon_gamecontroller::available_memory()
         .filter(|&available| available > 0)
         .map_or_else(String::new, |available| {
-            (((available + held) / 100 * 92) >> 20).to_string()
+            (((available + held + virtual_ram) / 100 * 92) >> 20).to_string()
         })
 }
 

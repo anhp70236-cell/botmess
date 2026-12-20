@@ -984,7 +984,9 @@ impl Catalog {
                 let valid = crate::ha_launcher::client::content_files::plain_name(&name)
                     && (kind.accepts(&name)
                         || (kind == crate::ha_launcher::client::content_files::Kind::Mods
-                            && name.to_ascii_lowercase().ends_with(".jar")));
+                            && (name.to_ascii_lowercase().ends_with(".jar")
+                                || name.to_ascii_lowercase().ends_with(".zip")
+                                || name.to_ascii_lowercase().ends_with(".hnmod"))));
                 if !valid {
                     continue;
                 }
@@ -1012,8 +1014,12 @@ impl Catalog {
                 };
                 let ext_tag = if name.ends_with(".hmod") {
                     "Horizon Mod (.hmod)"
+                } else if name.ends_with(".hnmod") {
+                    "Native Mod (.hnmod)"
                 } else if name.ends_with(".jar") {
                     "Java Mod (.jar)"
+                } else if name.ends_with(".zip") && kind == crate::ha_launcher::client::content_files::Kind::Mods {
+                    "Mod Archive (.zip)"
                 } else if name.ends_with(".hshader") {
                     "Horizon Shader (.hshader)"
                 } else if kind == crate::ha_launcher::client::content_files::Kind::Shaders {
@@ -2095,13 +2101,12 @@ impl Catalog {
                             .any(|e| e.file.starts_with("horizon-native-mods"));
                         entries.len()
                     }
-                    #[cfg(not(target_os = "ios"))]
                     Err(first_err)
                         if project.kind == Kind::Mod
                             && project.source == browser::SourceId::Modrinth =>
                     {
-                        // Fallback for Modrinth Java mods without port-pack content: download the
-                        // primary .jar into horizon-mods/ and register it in Installed.
+                        // Fallback for Modrinth Java mods without port-pack content (e.g. Canary):
+                        // download the primary .jar into horizon-mods/ and register it in Installed.
                         install_modrinth_jar_fallback(source.as_ref(), &project, &game, &report)
                             .map_err(|_| first_err)?
                     }

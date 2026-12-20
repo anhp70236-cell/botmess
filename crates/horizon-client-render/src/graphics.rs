@@ -1791,11 +1791,23 @@ pub fn apply_mobile_defaults(tier: crate::system_stats::Tier, s: &mut crate::set
         s.clouds = "true".into();
         s.smooth_lighting = true;
         s.biome_blend = 3;
+        s.simulation_distance = match tier {
+            Tier::High => 6,
+            Tier::Mid => 5,
+            Tier::Low => 4,
+        };
         g.gpu_culling = GpuCullingMode::Auto;
+        g.entity_culling = EntityCullingMode::Asynchronous;
         g.particle_culling = ParticleCullingMode::Asynchronous;
         g.shadow_cache = true;
         g.unlock_fps = true;
         g.perf_mode = PerfMode::Performance;
+        g.ram_budget = RamBudget::High;
+        g.texture_budget_mib = 1024;
+        g.upload_budget_kib = 6144;
+        g.dynamic_resolution = true;
+        g.target_fps = 120;
+        g.frame_generation = FrameGeneration::Fsr31;
     }
 }
 

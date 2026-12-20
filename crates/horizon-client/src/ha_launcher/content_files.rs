@@ -30,7 +30,12 @@ impl Kind {
     pub fn accepts(self, name: &str) -> bool {
         let lower = name.to_ascii_lowercase();
         match self {
-            Self::Mods => lower.ends_with(".hmod"),
+            Self::Mods => {
+                lower.ends_with(".hmod")
+                    || lower.ends_with(".hnmod")
+                    || lower.ends_with(".jar")
+                    || lower.ends_with(".zip")
+            }
             Self::Packs => lower.ends_with(".zip"),
             Self::Shaders => lower.ends_with(".zip") || lower.ends_with(".hshader"),
         }
@@ -63,9 +68,12 @@ pub fn validate(
         );
     }
     let file = std::fs::File::open(path)?;
-    if kind == Kind::Mods && file.metadata()?.len() > 32 << 20 {
-        return Err("Horizon mod exceeds 32 MiB".into());
-    }
+    let lower_name = name.to_ascii_lowercase();
+    let is_hmod = lower_name.ends_with(".hmod");
+    let is_jar_or_zip_mod = kind == Kind::Mods
+        && (lower_name.ends_with(".jar")
+            || lower_name.ends_with(".zip")
+            || lower_name.ends_with(".hnmod"));
     if file.metadata()?.len() > MAX_INPUT {
         return Err("Import exceeds 256 MiB".into());
     }
@@ -100,7 +108,7 @@ pub fn validate(
         total = total
             .checked_add(entry.size())
             .ok_or("Archive size overflow")?;
-        if total > MAX_EXPANDED || kind == Kind::Mods && total > 64 << 20 {
+        if total > MAX_EXPANDED {
             return Err("Expanded archive exceeds 512 MiB".into());
         }
         pack |= raw == "pack.mcmeta";
@@ -148,7 +156,7 @@ pub fn validate(
     if !match kind {
         Kind::Packs => pack,
         Kind::Shaders => shader,
-        Kind::Mods => manifest,
+        Kind::Mods => manifest || is_jar_or_zip_mod,
     } {
         return Err(format!(
             "Archive is not a {} package (required files must be at the ZIP root)",
@@ -156,7 +164,7 @@ pub fn validate(
         )
         .into());
     }
-    if kind == Kind::Mods {
+    if kind == Kind::Mods && (is_hmod || manifest) {
         // Accept both sandboxed code and upstream content-only packages. The
         // shared parser requires mod.wasm unless the manifest grants registries.
         horizon_mod_package::Package::read(path)

@@ -561,10 +561,11 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
             CANCEL.load(Ordering::Relaxed)
         })?;
         let name = if request.kind == Kind::Mods {
-            format!(
-                "{}.hmod",
-                horizon_mod_package::Package::read(&staged)?.manifest.id
-            )
+            if let Ok(pkg) = horizon_mod_package::Package::read(&staged) {
+                format!("{}.hmod", pkg.manifest.id)
+            } else {
+                name
+            }
         } else if native_shader || name.to_ascii_lowercase().ends_with(".hshader") {
             let pack = horizon_shader_api::Pack::read(&staged)?;
             horizon_shader_api::check(&pack).map_err(|e| format!("Invalid shader pack: {e:?}"))?;
@@ -593,9 +594,24 @@ fn stage(request: Request, mut input: std::fs::File, name: String) -> Result<()>
             );
         } else {
             std::fs::rename(&staged, &target)?;
+            if request.kind == Kind::Mods
+                && let Some(game_dir) = target.parent().and_then(|p| p.parent())
+            {
+                let mod_id = target
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or_default()
+                    .to_owned();
+                if !mod_id.is_empty() {
+                    let mut list = crate::ha_launcher::client::mod_list::ModList::load(game_dir);
+                    list.disabled.remove(&mod_id);
+                    list.enabled.insert(mod_id);
+                    list.save(game_dir);
+                }
+            }
             imported(
                 format!(
-                    "Imported {} into {}. Enable it in game settings.",
+                    "Đã nhập {} vào {}. Tự động bật sẵn trong game.",
                     target.file_name().unwrap_or_default().to_string_lossy(),
                     request.kind.label()
                 ),
