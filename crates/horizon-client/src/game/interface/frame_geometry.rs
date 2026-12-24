@@ -373,6 +373,17 @@ impl Game<'_> {
                 }
                 continue;
             }
+            // Cánh tay dưới vật phẩm (Punchy PE), vung cùng nhịp với vật phẩm.
+            if !self.own_invisible()
+                && let Some(arm) = horizon_client::first_person::held_arm_pose(
+                    horizon_client::first_person::player_arm_scale(
+                        horizon_client::first_person::player_arm_pose(left, inverse_height, attack),
+                    ),
+                )
+            {
+                runs.push((out.len() as u32, 0));
+                self.first_person_arm(left, to_world * arm, packed, a, &mut out);
+            }
             let mut owner = self.player_owner(Some(&stack));
             // The other hand may hold an equal stack: only the used
             // hand's item is in use, only the main hand's selected.
