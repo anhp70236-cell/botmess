@@ -20,7 +20,7 @@ use std::time::Duration;
 
 pub(super) const ID: &str = "punchy_pe";
 const NAME: &str = "Punchy PE";
-const VERSION: &str = "1.0.3";
+const VERSION: &str = "1.0.4";
 
 // ---- settings -----------------------------------------------------------------------
 
@@ -39,6 +39,8 @@ pub(super) struct Settings {
     pub inspect: bool,
     /// Vẽ cánh tay dưới vật phẩm đang cầm.
     pub held_arm: bool,
+    /// Chém được khi đang giơ khiên.
+    pub shield_attack: bool,
 }
 
 impl Default for Settings {
@@ -55,6 +57,7 @@ impl Default for Settings {
             lanterns: true,
             inspect: true,
             held_arm: true,
+            shield_attack: true,
         }
     }
 }
@@ -67,7 +70,7 @@ impl Settings {
 
 /// Các công tắc trên trang, theo thứ tự sau Bật và Mức độ: khóa, tên hiển thị.
 /// combo/critical/mining dùng khóa mới để giá trị "bật" đã lưu từ bản cũ không còn tác dụng.
-const SWITCHES: [(&str, &str); 9] = [
+const SWITCHES: [(&str, &str); 10] = [
     ("combo_v2", "Combo kiếm (xoay cả hai tay)"),
     ("critical_v2", "Đòn chí mạng (xoay cả hai tay)"),
     ("mining_v2", "Động tác đào (xoay cả hai tay)"),
@@ -77,6 +80,7 @@ const SWITCHES: [(&str, &str); 9] = [
     ("lanterns", "Lồng đèn, đuốc đung đưa"),
     ("inspect", "Ngắm đồ khi đứng yên"),
     ("held_arm", "Hiện cánh tay khi cầm đồ"),
+    ("shield_attack", "Chém khi giơ khiên"),
 ];
 
 impl Settings {
@@ -91,6 +95,7 @@ impl Settings {
             6 => &mut self.lanterns,
             7 => &mut self.inspect,
             8 => &mut self.held_arm,
+            9 => &mut self.shield_attack,
             _ => return None,
         })
     }
@@ -330,6 +335,9 @@ pub(super) fn frame(game: &mut Game<'_>, elapsed: Duration) {
     });
     horizon_client::first_person::punchy_pe::set_held_arm(
         s.enabled && s.held_arm && game.native_on(ID),
+    );
+    horizon_client::first_person::punchy_pe::set_shield_attack(
+        s.enabled && s.shield_attack && game.native_on(ID),
     );
     let mut kept = MOTION.lock().unwrap_or_else(|e| e.into_inner());
     let Some(p) = game.player.as_ref().filter(|_| s.enabled && game.native_on(ID)) else {

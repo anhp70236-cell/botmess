@@ -25,6 +25,16 @@ pub fn set_held_arm(on: bool) {
     *HELD_ARM.lock().unwrap_or_else(|e| e.into_inner()) = on;
 }
 
+static SHIELD_ATTACK: Mutex<bool> = Mutex::new(false);
+
+pub fn set_shield_attack(on: bool) {
+    *SHIELD_ATTACK.lock().unwrap_or_else(|e| e.into_inner()) = on;
+}
+
+pub fn shield_attack() -> bool {
+    *SHIELD_ATTACK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Tư thế cánh tay dưới vật phẩm: hạ thấp và lùi nhẹ để không che vật phẩm.
 pub fn held(arm: glam::Mat4) -> Option<glam::Mat4> {
     let on = *HELD_ARM.lock().unwrap_or_else(|e| e.into_inner());

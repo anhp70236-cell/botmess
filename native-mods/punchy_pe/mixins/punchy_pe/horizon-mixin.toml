@@ -1,6 +1,6 @@
 [mod]
 id = "punchy_pe"
-version = "1.0.3"
+version = "1.0.4"
 priority = 90
 
 # Punchy PE (Horizon PE): first-person animations in the spirit of Punchy! (Punchy Guys
@@ -105,4 +105,14 @@ helper = "held.rs"
 bindings = [
   { name = "value", ty = "Option<glam::Mat4>", value = "$value" },
   { name = "arm", ty = "glam::Mat4", value = "arm" },
+]
+
+# Chém khi đang giơ khiên.
+[[injection]]
+id = "shield_attack"
+kind = "RETURN"
+target = "horizon_client_lib::first_person::attack_while_blocking"
+helper = "shield.rs"
+bindings = [
+  { name = "value", ty = "bool", value = "$value" },
 ]
