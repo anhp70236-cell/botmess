@@ -174,7 +174,15 @@ impl Game<'_> {
         self.remote_swing_packet();
         instant
     }
+    pub(in crate::game) fn blocking_with_shield(&self) -> bool {
+        self.using
+            .and_then(|(slot, _)| self.stack_in(slot))
+            .is_some_and(|s| self.blocks_attacks(s).is_some())
+    }
     pub(in crate::game) fn remote_start_attack(&mut self) -> bool {
+        if self.blocking_with_shield() {
+            self.release_remote_use();
+        }
         self.with_interaction_swing_scope(Game::remote_start_attack_inner)
     }
     fn remote_continue_attack_inner(&mut self, down: bool) {

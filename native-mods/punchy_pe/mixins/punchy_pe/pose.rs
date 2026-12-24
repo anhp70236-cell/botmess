@@ -41,6 +41,18 @@ pub fn held(arm: glam::Mat4) -> Option<glam::Mat4> {
     on.then(|| glam::Mat4::from_translation(glam::Vec3::new(0.0, -0.08, 0.05)) * arm)
 }
 
+static PLACE: Mutex<[f32; 3]> = Mutex::new([0.0; 3]);
+
+pub fn set_place(place: [f32; 3]) {
+    *PLACE.lock().unwrap_or_else(|e| e.into_inner()) = place;
+}
+
+pub fn place(left: bool, to_world: glam::Mat4) -> glam::Mat4 {
+    let [x, y, z] = *PLACE.lock().unwrap_or_else(|e| e.into_inner());
+    let side = if left { -1.0 } else { 1.0 };
+    to_world * glam::Mat4::from_translation(glam::Vec3::new(side * x, y, z))
+}
+
 /// The bare arm's pose with the arm stretched along its own length (its Y axis).
 pub fn stretch(arm: glam::Mat4) -> glam::Mat4 {
     let length = *ARM_LENGTH.lock().unwrap_or_else(|e| e.into_inner());

@@ -54,6 +54,9 @@ pub trait InteractionWorld {
     fn release_hit_result(&mut self);
     fn using_item(&self) -> bool;
     fn release_using(&mut self);
+    fn blocking_item(&self) -> bool {
+        false
+    }
     fn start_attack(&mut self) -> bool;
     fn start_use(&mut self, held: bool);
     fn pick(&mut self);
@@ -105,7 +108,19 @@ impl InteractionInput {
     pub fn tick(&mut self, world: &mut impl InteractionWorld, attack_down: bool, use_down: bool) {
         world.pick_hit_result();
         let mut instant = false;
-        if world.using_item() {
+        let mut shield_attacks = 0;
+        if world.using_item() && world.blocking_item() {
+            shield_attacks = self.clicks[Button::Attack as usize].take_tick();
+            if shield_attacks > 0 {
+                world.release_using();
+            }
+        }
+        if shield_attacks > 0 {
+            for _ in 0..shield_attacks {
+                instant |= world.start_attack();
+            }
+            self.clicks.iter_mut().for_each(ClickQueue::clear);
+        } else if world.using_item() {
             if !use_down {
                 world.release_using();
             }
@@ -125,7 +140,7 @@ impl InteractionInput {
                 world.pick();
             }
         }
-        if use_down && world.use_delay() == 0 && !world.using_item() {
+        if shield_attacks == 0 && use_down && world.use_delay() == 0 && !world.using_item() {
             world.start_use(true);
         }
         world.continue_attack(!instant && attack_down);

@@ -98,6 +98,16 @@ bindings = [
 
 # Cánh tay dưới vật phẩm đang cầm.
 [[injection]]
+id = "place"
+kind = "RETURN"
+target = "horizon_client_lib::first_person::hand_place"
+helper = "place.rs"
+bindings = [
+  { name = "value", ty = "glam::Mat4", value = "$value" },
+  { name = "left", ty = "bool", value = "left" },
+]
+
+[[injection]]
 id = "held_arm"
 kind = "RETURN"
 target = "horizon_client_lib::first_person::held_arm_pose"

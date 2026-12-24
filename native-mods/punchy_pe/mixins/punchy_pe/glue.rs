@@ -156,6 +156,20 @@ fn arm_length(game: &Game<'_>) -> f32 {
     *last
 }
 
+const PLACES: [(&str, f32, f32, f32, &str); 3] = [
+    ("hand_x", -0.3, 0.5, 0.14, "Tay xa hai bên"),
+    ("hand_y", -0.4, 0.4, -0.02, "Tay cao/thấp"),
+    ("hand_z", -0.4, 0.4, 0.0, "Tay gần (+) / xa (-)"),
+];
+
+fn hand_place(game: &Game<'_>, i: usize) -> f32 {
+    let (key, min, max, default, _) = PLACES[i];
+    game.native_setting(ID, key)
+        .and_then(|v| v.trim().replace(',', ".").parse::<f32>().ok())
+        .filter(|v| v.is_finite())
+        .map_or(default, |v| v.clamp(min, max))
+}
+
 // ---- what is held -------------------------------------------------------------------
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -339,6 +353,11 @@ pub(super) fn frame(game: &mut Game<'_>, elapsed: Duration) {
     horizon_client::first_person::punchy_pe::set_shield_attack(
         s.enabled && s.shield_attack && game.native_on(ID),
     );
+    horizon_client::first_person::punchy_pe::set_place(if s.enabled && game.native_on(ID) {
+        std::array::from_fn(|i| hand_place(game, i))
+    } else {
+        [0.0; 3]
+    });
     let mut kept = MOTION.lock().unwrap_or_else(|e| e.into_inner());
     let Some(p) = game.player.as_ref().filter(|_| s.enabled && game.native_on(ID)) else {
         *kept = None;
@@ -520,6 +539,12 @@ pub(super) fn page(game: &Game<'_>, mod_id: &str, labels: &mut Vec<String>) {
         "arm_length\u{1f}0.25\u{1f}3\u{1f}0.05\u{1f}Độ dài tay: {:.2}",
         arm_length(game)
     ));
+    for (i, (key, min, max, _, name)) in PLACES.iter().enumerate() {
+        labels.push(format!(
+            "{key}\u{1f}{min}\u{1f}{max}\u{1f}0.02\u{1f}{name}: {:.2}",
+            hand_place(game, i)
+        ));
+    }
 }
 
 pub(super) fn page_click(game: &Game<'_>, mod_id: &str, button: usize) {

@@ -11543,6 +11543,9 @@ impl horizon_client::interaction_input::InteractionWorld for RemoteInputWorld<'_
     fn attacks_while_using(&self) -> bool {
         self.0.blocking_may_attack()
     }
+    fn blocking_item(&self) -> bool {
+        self.0.blocking_with_shield()
+    }
     fn start_attack(&mut self) -> bool {
         self.0.remote_start_attack()
     }
