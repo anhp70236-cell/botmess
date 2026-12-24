@@ -11825,6 +11825,14 @@ pub(crate) fn run_with(
     #[cfg(any(target_os = "android", target_os = "ios"))]
     if first_start && let Some(tier) = horizon_client::system_stats::Tier::here() {
         horizon_client::graphics::apply_mobile_defaults(tier, &mut early_settings);
+        // iOS: a lighter first start, while the game is still downloading and building.
+        #[cfg(target_os = "ios")]
+        {
+            early_settings.render_distance = early_settings.render_distance.min(6);
+            early_settings.simulation_distance = early_settings.simulation_distance.min(5);
+            early_settings.clouds = "false".into();
+            early_settings.entity_shadows = false;
+        }
         early_settings.save(&options_txt);
         log::info!(
             "Horizon: first start on a {} tier device: render distance {}, resolution {}%",
