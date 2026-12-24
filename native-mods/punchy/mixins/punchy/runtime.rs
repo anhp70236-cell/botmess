@@ -1448,7 +1448,7 @@ pub(super) fn key(game: &mut Game<'_>, key: &str, pressed: bool) {
 /// Every hand is drawn as one holding a sword, tuned from Options > Mods > Punchy: key, label,
 /// default, step a click adds, lowest and highest (past the highest it starts over at the lowest).
 const ARM_SETTINGS: [(&str, &str, f32, f32, f32, f32); 5] = [
-    ("arm_length", "Arm length", 1.5, 0.25, 1.0, 3.0),
+    ("arm_length", "Arm length", 1.5, 0.05, 0.25, 5.0),
     ("arm_scale", "Arm size", 0.809, 0.05, 0.5, 1.2),
     ("arm_x", "Arm X", 0.06, 0.02, -0.3, 0.3),
     ("arm_y", "Arm Y", -0.049, 0.05, -0.5, 0.5),
