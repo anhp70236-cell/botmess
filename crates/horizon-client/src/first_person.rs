@@ -346,6 +346,11 @@ pub fn held_arm_pose(arm: glam::Mat4) -> Option<glam::Mat4> {
     None
 }
 
+/// Cho phép chém khi đang giơ khiên; game gốc là không. Mod (Punchy PE) thay giá trị trả về.
+pub fn attack_while_blocking() -> bool {
+    false
+}
+
 /// `renderPlayerArm` up to `renderPlayerHand`: the pose of the bare `left`
 /// or right arm.
 pub fn player_arm_pose(left: bool, inverse_height: f32, attack: f32) -> glam::Mat4 {
@@ -760,6 +765,10 @@ pub trait HandWorld {
     /// `Abilities.instabuild`.
     fn instabuild(&self) -> bool;
     fn hands_busy(&self) -> bool;
+    /// Đòn đánh có được tính khi đang dùng đồ (khiên) hay không.
+    fn attacks_while_using(&self) -> bool {
+        false
+    }
     fn using_item(&self) -> bool;
     /// `ItemStack.isItemEnabled` for the item in a hand.
     fn item_enabled(&mut self, hand: Hand) -> bool;
@@ -1074,6 +1083,13 @@ impl<H> Clicks<H> {
         if w.using_item() {
             if !use_down {
                 w.release_using();
+            } else if w.attacks_while_using() {
+                // Chỉ đánh thực thể: đào khối vẫn bị chặn khi đang dùng đồ.
+                for _ in 0..attack_clicks {
+                    if matches!(w.hit(), Hit::Entity) {
+                        instant |= self.start_attack(w);
+                    }
+                }
             }
         } else {
             for _ in 0..attack_clicks {
