@@ -339,6 +339,13 @@ pub fn player_arm_scale(arm: glam::Mat4) -> glam::Mat4 {
     arm
 }
 
+/// Tư thế cánh tay dưới vật phẩm đang cầm; None như game gốc (không vẽ). Mod (Punchy PE)
+/// thay giá trị trả về.
+pub fn held_arm_pose(arm: glam::Mat4) -> Option<glam::Mat4> {
+    let _ = arm;
+    None
+}
+
 /// `renderPlayerArm` up to `renderPlayerHand`: the pose of the bare `left`
 /// or right arm.
 pub fn player_arm_pose(left: bool, inverse_height: f32, attack: f32) -> glam::Mat4 {
