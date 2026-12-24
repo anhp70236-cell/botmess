@@ -334,7 +334,9 @@ impl Game<'_> {
                 }
                 // renderPlayerArm
                 let m = to_world
-                    * horizon_client::first_person::player_arm_pose(left, inverse_height, attack);
+                    * horizon_client::first_person::player_arm_scale(
+                        horizon_client::first_person::player_arm_pose(left, inverse_height, attack),
+                    );
                 runs.push((out.len() as u32, 0));
                 self.first_person_arm(left, m, packed, a, &mut out);
                 continue;
