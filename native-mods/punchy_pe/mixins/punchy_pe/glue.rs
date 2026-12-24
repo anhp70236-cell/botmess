@@ -133,6 +133,14 @@ fn vietnamese() -> bool {
     horizon_client::lang::code().to_ascii_lowercase().starts_with("vi")
 }
 
+/// The bare arm's length (1.0 is the game's own), kept under the mod's key `arm_length`.
+fn arm_length(game: &Game<'_>) -> f32 {
+    game.native_setting(ID, "arm_length")
+        .and_then(|v| v.trim().parse::<f32>().ok())
+        .filter(|v| v.is_finite())
+        .map_or(1.0, |v| v.clamp(0.25, 3.0))
+}
+
 // ---- what is held -------------------------------------------------------------------
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -304,6 +312,12 @@ fn clip_pose(clip: Clip, t: f32) -> [f32; 6] {
 /// Each frame: the hands' pose from what the player does.
 pub(super) fn frame(game: &mut Game<'_>, elapsed: Duration) {
     let s = settings(game);
+    // Arm length of the bare first-person arm (the slider on the mod's page).
+    horizon_client::first_person::punchy_pe::set_arm_length(if s.enabled && game.native_on(ID) {
+        arm_length(game)
+    } else {
+        1.0
+    });
     let mut kept = MOTION.lock().unwrap_or_else(|e| e.into_inner());
     let Some(p) = game.player.as_ref().filter(|_| s.enabled && game.native_on(ID)) else {
         *kept = None;
@@ -489,6 +503,13 @@ pub(super) fn page(game: &Game<'_>, mod_id: &str, labels: &mut Vec<String>) {
         let shown = s.switch(i).is_some_and(|v| *v);
         labels.push(format!("{}: {}", if vi { vi_name } else { en }, if shown { on } else { off }));
     }
+    // A slider (`native_compat::old_button`): key, min, max, step, then the label and value.
+    // Kept last, so the buttons above keep their numbers.
+    labels.push(format!(
+        "arm_length\u{1f}0.25\u{1f}3\u{1f}0.05\u{1f}{}: {:.2}",
+        if vi { "Độ dài tay" } else { "Arm length" },
+        arm_length(game)
+    ));
 }
 
 pub(super) fn page_click(game: &Game<'_>, mod_id: &str, button: usize) {
