@@ -85,3 +85,13 @@ helper = "to_world.rs"
 bindings = [
   { name = "value", ty = "glam::Mat4", value = "$value" },
 ]
+
+# The bare arm at the length set on the mod's page.
+[[injection]]
+id = "arm"
+kind = "RETURN"
+target = "horizon_client_lib::first_person::player_arm_pose"
+helper = "arm.rs"
+bindings = [
+  { name = "value", ty = "glam::Mat4", value = "$value" },
+]
