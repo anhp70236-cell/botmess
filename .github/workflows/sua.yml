@@ -1,0 +1,148 @@
+name: sua-code
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/sua.yml']
+permissions:
+  contents: write
+jobs:
+  sua:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cat > /tmp/s.py <<'PY'
+          C = 'crates/horizon-client/src/'
+          M = 'native-mods/punchy_pe/mixins/punchy_pe/'
+          I = 'crates/horizon-client-input/src/interaction_input.rs'
+          R = C + 'game/network/remote/'
+          out = {}
+          def sub(f, mark, old, new):
+              t = out.get(f) or open(f, encoding='utf8').read()
+              if mark not in t:
+                  assert old in t, 'Khong thay cho sua: ' + f + ' / ' + mark
+                  t = t.replace(old, new, 1)
+              out[f] = t
+
+          A = '/// `renderPlayerArm` up to `renderPlayerHand`'
+          sub(C + 'first_person.rs', 'pub fn hand_place', A,
+              'pub fn hand_place(left: bool, to_world: glam::Mat4) -> glam::Mat4 {\n    let _ = left;\n    to_world\n}\n\n' + A)
+          A = 'let left = self.settings.main_hand_left != (hand == Hand::Off);'
+          sub(C + 'game/interface/frame_geometry.rs', 'first_person::hand_place(left', A,
+              A + '\n            let to_world = horizon_client::first_person::hand_place(left, to_world);')
+
+          A = '/// The bare arm\'s pose with'
+          sub(M + 'pose.rs', 'pub fn set_place', A, '''static PLACE: Mutex<[f32; 3]> = Mutex::new([0.0; 3]);
+
+          pub fn set_place(place: [f32; 3]) {
+              *PLACE.lock().unwrap_or_else(|e| e.into_inner()) = place;
+          }
+
+          pub fn place(left: bool, to_world: glam::Mat4) -> glam::Mat4 {
+              let [x, y, z] = *PLACE.lock().unwrap_or_else(|e| e.into_inner());
+              let side = if left { -1.0 } else { 1.0 };
+              to_world * glam::Mat4::from_translation(glam::Vec3::new(side * x, y, z))
+          }
+
+          ''' + A)
+
+          T = M + 'horizon-mixin.toml'
+          sub(T, 'version = "1.0.4"', 'version = "1.0.3"', 'version = "1.0.4"')
+          A = '[[injection]]\nid = "held_arm"'
+          sub(T, 'helper = "place.rs"', A, '''[[injection]]
+          id = "place"
+          kind = "RETURN"
+          target = "horizon_client_lib::first_person::hand_place"
+          helper = "place.rs"
+          bindings = [
+            { name = "value", ty = "glam::Mat4", value = "$value" },
+            { name = "left", ty = "bool", value = "left" },
+          ]
+
+          ''' + A)
+
+          G = M + 'glue.rs'
+          sub(G, '"1.0.4"', '"1.0.3"', '"1.0.4"')
+          A = '// ---- what is held'
+          sub(G, 'const PLACES', A, '''const PLACES: [(&str, f32, f32, f32, &str); 3] = [
+              ("hand_x", -0.3, 0.5, 0.14, "Tay xa hai bên"),
+              ("hand_y", -0.4, 0.4, -0.02, "Tay cao/thấp"),
+              ("hand_z", -0.4, 0.4, 0.0, "Tay gần (+) / xa (-)"),
+          ];
+
+          fn hand_place(game: &Game<'_>, i: usize) -> f32 {
+              let (key, min, max, default, _) = PLACES[i];
+              game.native_setting(ID, key)
+                  .and_then(|v| v.trim().replace(',', ".").parse::<f32>().ok())
+                  .filter(|v| v.is_finite())
+                  .map_or(default, |v| v.clamp(min, max))
+          }
+
+          ''' + A)
+          A = '    let mut kept = MOTION.lock()'
+          sub(G, 'punchy_pe::set_place', A, '''    horizon_client::first_person::punchy_pe::set_place(if s.enabled && game.native_on(ID) {
+                  std::array::from_fn(|i| hand_place(game, i))
+              } else {
+                  [0.0; 3]
+              });
+          ''' + A)
+          A = '        arm_length(game)\n    ));\n'
+          sub(G, 'PLACES.iter().enumerate()', A, A + '''    for (i, (key, min, max, _, name)) in PLACES.iter().enumerate() {
+                  labels.push(format!(
+                      "{key}\\u{1f}{min}\\u{1f}{max}\\u{1f}0.02\\u{1f}{name}: {:.2}",
+                      hand_place(game, i)
+                  ));
+              }
+          ''')
+
+          A = '    fn start_attack(&mut self) -> bool;'
+          sub(I, 'fn blocking_item', A, '    fn blocking_item(&self) -> bool {\n        false\n    }\n' + A)
+          A = '        if world.using_item() {\n            if !use_down {'
+          sub(I, 'shield_attacks', A, '''        let mut shield_attacks = 0;
+                  if world.using_item() && world.blocking_item() {
+                      shield_attacks = self.clicks[Button::Attack as usize].take_tick();
+                      if shield_attacks > 0 {
+                          world.release_using();
+                      }
+                  }
+                  if shield_attacks > 0 {
+                      for _ in 0..shield_attacks {
+                          instant |= world.start_attack();
+                      }
+                      self.clicks.iter_mut().for_each(ClickQueue::clear);
+                  } else if world.using_item() {
+                      if !use_down {''')
+          sub(I, 'shield_attacks == 0 &&', 'if use_down && world.use_delay() == 0',
+              'if shield_attacks == 0 && use_down && world.use_delay() == 0')
+
+          A = '    fn start_attack(&mut self) -> bool {'
+          sub(R + 'mod.rs', 'fn blocking_item', A,
+              '    fn blocking_item(&self) -> bool {\n        self.0.blocking_with_shield()\n    }\n' + A)
+          A = '    pub(in crate::game) fn remote_start_attack(&mut self) -> bool {\n'
+          sub(R + 'interaction_actions.rs', 'fn blocking_with_shield', A,
+              '''    pub(in crate::game) fn blocking_with_shield(&self) -> bool {
+                  self.using
+                      .and_then(|(slot, _)| self.stack_in(slot))
+                      .is_some_and(|s| self.blocks_attacks(s).is_some())
+              }
+          ''' + A + '''        if self.blocking_with_shield() {
+                      self.release_remote_use();
+                  }
+          ''')
+          sub(C + 'game/starling/mobile_controls/mod.rs', 'self.blocking_with_shield()',
+              'self.using.is_none() && self.screen',
+              '(self.using.is_none() || self.blocking_with_shield()) && self.screen')
+
+          out[M + 'place.rs'] = '''fn punchy_pe_place(value: glam::Mat4, left: bool) -> glam::Mat4 {
+              crate::first_person::punchy_pe::place(left, value)
+          }
+          '''
+          for f, t in out.items():
+              open(f, 'w', encoding='utf8').write(t)
+          PY
+          python3 /tmp/s.py
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add crates native-mods
+          git diff --cached --quiet || git commit -m "Chinh tay va sua loi khien"
+          git push
