@@ -1,6 +1,6 @@
 [mod]
 id = "punchy_pe"
-version = "1.0.2"
+version = "1.0.3"
 priority = 90
 
 # Punchy PE (Horizon PE): first-person animations in the spirit of Punchy! (Punchy Guys
@@ -94,4 +94,15 @@ target = "horizon_client_lib::first_person::player_arm_scale"
 helper = "arm.rs"
 bindings = [
   { name = "value", ty = "glam::Mat4", value = "$value" },
+]
+
+# Cánh tay dưới vật phẩm đang cầm.
+[[injection]]
+id = "held_arm"
+kind = "RETURN"
+target = "horizon_client_lib::first_person::held_arm_pose"
+helper = "held.rs"
+bindings = [
+  { name = "value", ty = "Option<glam::Mat4>", value = "$value" },
+  { name = "arm", ty = "glam::Mat4", value = "arm" },
 ]
