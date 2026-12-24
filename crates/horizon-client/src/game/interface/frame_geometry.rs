@@ -321,6 +321,8 @@ impl Game<'_> {
             };
             // The main hand on its arm, the off hand on the other one.
             let left = self.settings.main_hand_left != (hand == Hand::Off);
+            // Vị trí tay chỉnh được (Punchy PE).
+            let to_world = horizon_client::first_person::hand_place(left, to_world);
             // A Legacy sword held up hides the off hand's shield.
             if hand == Hand::Off && legacy_block {
                 continue;
