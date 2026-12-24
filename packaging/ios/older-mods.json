@@ -218,7 +218,7 @@
    "channel": "hnmod",
    "route": "full",
    "sha256": "native-mods",
-   "version": "1.0.1"
+   "version": "1.0.2"
   },
   "rarity_borders": {
    "route": "fast",
