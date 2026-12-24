@@ -1288,7 +1288,7 @@ impl Game<'_> {
             if self.focused && !context.iconified {
                 cap
             } else {
-                cap.min(80)
+                cap.min(90)
             }
         } else if unlock {
             260
@@ -1316,11 +1316,13 @@ impl Game<'_> {
             self.title.is_none(),
             &mut hooked,
         );
-        if hooked >= 1 {
+        let limit = if hooked >= 1 {
             hooked.min(limit)
         } else {
             limit
-        }
+        };
+        // iOS: no setting or mod may cap the game below 90 frames a second.
+        if IOS_FRAME_POLICY { limit.max(90) } else { limit }
     }
     /// Update iOS display hints and learn from drawable acquisition times.
     #[cfg(target_os = "ios")]
