@@ -20,7 +20,7 @@ use std::time::Duration;
 
 pub(super) const ID: &str = "punchy_pe";
 const NAME: &str = "Punchy PE";
-const VERSION: &str = "1.0.2";
+const VERSION: &str = "1.0.3";
 
 // ---- settings -----------------------------------------------------------------------
 
@@ -37,6 +37,8 @@ pub(super) struct Settings {
     pub switching: bool,
     pub lanterns: bool,
     pub inspect: bool,
+    /// Vẽ cánh tay dưới vật phẩm đang cầm.
+    pub held_arm: bool,
 }
 
 impl Default for Settings {
@@ -44,14 +46,15 @@ impl Default for Settings {
         Self {
             enabled: true,
             strength: 1,
-            combo: true,
-            critical: true,
-            mining: true,
+            combo: false,
+            critical: false,
+            mining: false,
             eating: true,
             placing: true,
             switching: true,
             lanterns: true,
             inspect: true,
+            held_arm: true,
         }
     }
 }
@@ -62,16 +65,18 @@ impl Settings {
     }
 }
 
-/// The switches of the page, in order after Enabled and Strength: key, English, Vietnamese.
-const SWITCHES: [(&str, &str, &str); 8] = [
-    ("combo", "Sword combo", "Combo kiếm"),
-    ("critical", "Critical hit clip", "Đòn chí mạng"),
-    ("mining", "Mining clips", "Động tác đào"),
-    ("eating", "Eating and drinking", "Ăn và uống"),
-    ("placing", "Placing reach", "Với tay khi đặt khối"),
-    ("switching", "Item switch", "Đổi đồ trên tay"),
-    ("lanterns", "Lantern and torch physics", "Lồng đèn, đuốc đung đưa"),
-    ("inspect", "Inspect when idle", "Ngắm đồ khi đứng yên"),
+/// Các công tắc trên trang, theo thứ tự sau Bật và Mức độ: khóa, tên hiển thị.
+/// combo/critical/mining dùng khóa mới để giá trị "bật" đã lưu từ bản cũ không còn tác dụng.
+const SWITCHES: [(&str, &str); 9] = [
+    ("combo_v2", "Combo kiếm (xoay cả hai tay)"),
+    ("critical_v2", "Đòn chí mạng (xoay cả hai tay)"),
+    ("mining_v2", "Động tác đào (xoay cả hai tay)"),
+    ("eating", "Ăn và uống"),
+    ("placing", "Với tay khi đặt khối"),
+    ("switching", "Đổi đồ trên tay"),
+    ("lanterns", "Lồng đèn, đuốc đung đưa"),
+    ("inspect", "Ngắm đồ khi đứng yên"),
+    ("held_arm", "Hiện cánh tay khi cầm đồ"),
 ];
 
 impl Settings {
@@ -85,6 +90,7 @@ impl Settings {
             5 => &mut self.switching,
             6 => &mut self.lanterns,
             7 => &mut self.inspect,
+            8 => &mut self.held_arm,
             _ => return None,
         })
     }
@@ -108,7 +114,7 @@ pub(super) fn settings(game: &Game<'_>) -> Settings {
         .and_then(|v| v.trim().parse::<u8>().ok())
         .filter(|v| *v <= 2)
         .unwrap_or(s.strength);
-    for (i, (key, _, _)) in SWITCHES.iter().enumerate() {
+    for (i, (key, _)) in SWITCHES.iter().enumerate() {
         if let Some(on) = s.switch(i) {
             *on = flag(game, key, *on);
         }
@@ -122,23 +128,27 @@ fn store(game: &Game<'_>, mut s: Settings) {
     let b = |v: bool| if v { "true" } else { "false" };
     game.native_set_setting(ID, "enabled", b(s.enabled));
     game.native_set_setting(ID, "strength", &s.strength.to_string());
-    for (i, (key, _, _)) in SWITCHES.iter().enumerate() {
+    for (i, (key, _)) in SWITCHES.iter().enumerate() {
         if let Some(on) = s.switch(i) {
             game.native_set_setting(ID, key, b(*on));
         }
     }
 }
 
-fn vietnamese() -> bool {
-    horizon_client::lang::code().to_ascii_lowercase().starts_with("vi")
-}
+/// Giá trị độ dài tay đọc được gần nhất: nếu một lần đọc bị lỗi thì giữ nguyên, không về 1.0.
+static LAST_ARM_LENGTH: Mutex<f32> = Mutex::new(1.0);
 
 /// The bare arm's length (1.0 is the game's own), kept under the mod's key `arm_length`.
 fn arm_length(game: &Game<'_>) -> f32 {
-    game.native_setting(ID, "arm_length")
-        .and_then(|v| v.trim().parse::<f32>().ok())
+    let mut last = LAST_ARM_LENGTH.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(v) = game
+        .native_setting(ID, "arm_length")
+        .and_then(|v| v.trim().replace(',', ".").parse::<f32>().ok())
         .filter(|v| v.is_finite())
-        .map_or(1.0, |v| v.clamp(0.25, 3.0))
+    {
+        *last = v.clamp(0.25, 3.0);
+    }
+    *last
 }
 
 // ---- what is held -------------------------------------------------------------------
@@ -318,6 +328,9 @@ pub(super) fn frame(game: &mut Game<'_>, elapsed: Duration) {
     } else {
         1.0
     });
+    horizon_client::first_person::punchy_pe::set_held_arm(
+        s.enabled && s.held_arm && game.native_on(ID),
+    );
     let mut kept = MOTION.lock().unwrap_or_else(|e| e.into_inner());
     let Some(p) = game.player.as_ref().filter(|_| s.enabled && game.native_on(ID)) else {
         *kept = None;
@@ -357,6 +370,9 @@ pub(super) fn frame(game: &mut Game<'_>, elapsed: Duration) {
     m.swing = swing;
     if new_swing {
         m.idle = 0.0;
+        if matches!(m.clip, Some((Clip::Inspect, _, _))) {
+            m.clip = None;
+        }
         if !mining && held.weapon() {
             let falling = !on_ground && !floating && vy < 0.0;
             if falling && s.critical {
@@ -366,8 +382,6 @@ pub(super) fn frame(game: &mut Game<'_>, elapsed: Duration) {
                 m.clip = Some((Clip::Slash(m.combo), 0.0, 0.34));
             }
             m.last_swing = m.time;
-        } else if matches!(m.clip, Some((Clip::Inspect, _, _))) {
-            m.clip = None;
         }
     }
 
@@ -468,18 +482,9 @@ pub(super) fn frame(game: &mut Game<'_>, elapsed: Duration) {
 // ---- the mod's row and page ---------------------------------------------------------
 
 pub(super) fn list(mods: &mut Vec<NativeMod>) {
-    let description = if vietnamese() {
-        "Hoạt ảnh góc nhìn thứ nhất kiểu Punchy!: combo kiếm 3 nhát và đòn chí mạng khi đang \
-         rơi, động tác đào riêng cho cuốc, rìu, xẻng, cuốc đất và tay không (bắt đầu, lặp, kết \
-         thúc), nhai khi ăn uống, với tay khi đặt khối, hạ tay khi đổi đồ, lồng đèn và đuốc \
-         đung đưa, và tự ngắm vũ khí khi đứng yên. Chỉnh từng phần trong Cài đặt."
-    } else {
-        "First-person animations in the spirit of Punchy!: a three-hit sword combo and a \
-         critical-hit clip while falling, mining clips for pickaxe, axe, shovel, hoe and bare \
-         hand (start, loop, end), chewing while eating or drinking, a reach when placing, a dip \
-         when switching items, swinging lanterns and torches, and an inspect of the held weapon \
-         when standing still. Each part has its own switch in Settings."
-    };
+    let description = "Hoạt ảnh góc nhìn thứ nhất: hiện cánh tay khi cầm đồ, vung tay như bình \
+         thường, nhai khi ăn uống, với tay khi đặt khối, hạ tay khi đổi đồ, lồng đèn và đuốc \
+         đung đưa, tự ngắm vũ khí khi đứng yên. Combo kiếm và động tác đào có thể bật thêm.";
     mods.push(NativeMod {
         id: ID.into(),
         title: format!("{NAME} {VERSION}"),
@@ -493,21 +498,18 @@ pub(super) fn page(game: &Game<'_>, mod_id: &str, labels: &mut Vec<String>) {
         return;
     }
     let mut s = settings(game);
-    let vi = vietnamese();
-    let (on, off) = if vi { ("BẬT", "TẮT") } else { ("ON", "OFF") };
-    let strengths = if vi { ["Nhẹ", "Vừa", "Mạnh"] } else { ["Subtle", "Normal", "Strong"] };
-    let (enabled, strength) = if vi { ("Punchy PE", "Mức độ") } else { ("Punchy PE", "Strength") };
-    labels.push(format!("{enabled}: {}", if s.enabled { on } else { off }));
-    labels.push(format!("{strength}: {}", strengths[usize::from(s.strength.min(2))]));
-    for (i, (_, en, vi_name)) in SWITCHES.iter().enumerate() {
+    let on_off = |v: bool| if v { "BẬT" } else { "TẮT" };
+    let strengths = ["Nhẹ", "Vừa", "Mạnh"];
+    labels.push(format!("Bật Punchy PE: {}", on_off(s.enabled)));
+    labels.push(format!("Mức độ: {}", strengths[usize::from(s.strength.min(2))]));
+    for (i, (_, name)) in SWITCHES.iter().enumerate() {
         let shown = s.switch(i).is_some_and(|v| *v);
-        labels.push(format!("{}: {}", if vi { vi_name } else { en }, if shown { on } else { off }));
+        labels.push(format!("{name}: {}", on_off(shown)));
     }
     // A slider (`native_compat::old_button`): key, min, max, step, then the label and value.
     // Kept last, so the buttons above keep their numbers.
     labels.push(format!(
-        "arm_length\u{1f}0.25\u{1f}3\u{1f}0.05\u{1f}{}: {:.2}",
-        if vi { "Độ dài tay" } else { "Arm length" },
+        "arm_length\u{1f}0.25\u{1f}3\u{1f}0.05\u{1f}Độ dài tay: {:.2}",
         arm_length(game)
     ));
 }
