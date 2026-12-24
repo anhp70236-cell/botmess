@@ -18,6 +18,19 @@ pub fn set_arm_length(length: f32) {
     *ARM_LENGTH.lock().unwrap_or_else(|e| e.into_inner()) = length;
 }
 
+static HELD_ARM: Mutex<bool> = Mutex::new(false);
+
+/// Có vẽ cánh tay dưới vật phẩm đang cầm hay không.
+pub fn set_held_arm(on: bool) {
+    *HELD_ARM.lock().unwrap_or_else(|e| e.into_inner()) = on;
+}
+
+/// Tư thế cánh tay dưới vật phẩm: hạ thấp và lùi nhẹ để không che vật phẩm.
+pub fn held(arm: glam::Mat4) -> Option<glam::Mat4> {
+    let on = *HELD_ARM.lock().unwrap_or_else(|e| e.into_inner());
+    on.then(|| glam::Mat4::from_translation(glam::Vec3::new(0.0, -0.08, 0.05)) * arm)
+}
+
 /// The bare arm's pose with the arm stretched along its own length (its Y axis).
 pub fn stretch(arm: glam::Mat4) -> glam::Mat4 {
     let length = *ARM_LENGTH.lock().unwrap_or_else(|e| e.into_inner());
