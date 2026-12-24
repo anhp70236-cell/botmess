@@ -333,6 +333,12 @@ fn brush_transform(left: bool, remaining: f32, partial: f32) -> glam::Mat4 {
     }
 }
 
+/// The bare arm's pose as drawn: the game's own. Its own function so that a mod can change it
+/// (Punchy PE's arm length); `player_arm_pose` has nested items, which a mixin cannot target.
+pub fn player_arm_scale(arm: glam::Mat4) -> glam::Mat4 {
+    arm
+}
+
 /// `renderPlayerArm` up to `renderPlayerHand`: the pose of the bare `left`
 /// or right arm.
 pub fn player_arm_pose(left: bool, inverse_height: f32, attack: f32) -> glam::Mat4 {
