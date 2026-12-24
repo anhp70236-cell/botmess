@@ -2097,6 +2097,14 @@ impl Game<'_> {
             if on("remember") { ", remembered" } else { "" }
         );
     }
+    /// Đang giơ khiên và mod cho phép chém.
+    pub(in crate::game) fn blocking_may_attack(&self) -> bool {
+        horizon_client::first_person::attack_while_blocking()
+            && self
+                .using
+                .and_then(|(slot, _)| self.stack_in(slot))
+                .is_some_and(|s| &*s.item == "minecraft:shield")
+    }
     /// Free stick direction (the controller setting, experimental): on a server the stick
     /// moves where it points by turning the rotation the server sees toward it and holding
     /// forward, a move the keys make. Not with keys held, nor while mining, using, riding or
@@ -11531,6 +11539,9 @@ impl horizon_client::interaction_input::InteractionWorld for RemoteInputWorld<'_
             return;
         }
         self.0.release_remote_use();
+    }
+    fn attacks_while_using(&self) -> bool {
+        self.0.blocking_may_attack()
     }
     fn start_attack(&mut self) -> bool {
         self.0.remote_start_attack()
