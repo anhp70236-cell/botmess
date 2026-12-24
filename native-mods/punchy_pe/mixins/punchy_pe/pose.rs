@@ -11,6 +11,19 @@ pub fn set(pose: Option<[f32; 6]>) {
     *POSE.lock().unwrap_or_else(|e| e.into_inner()) = pose;
 }
 
+static ARM_LENGTH: Mutex<f32> = Mutex::new(1.0);
+
+/// The bare arm's length from now on; 1.0 is the game's own.
+pub fn set_arm_length(length: f32) {
+    *ARM_LENGTH.lock().unwrap_or_else(|e| e.into_inner()) = length;
+}
+
+/// The bare arm's pose with the arm stretched along its own length (its Y axis).
+pub fn stretch(arm: glam::Mat4) -> glam::Mat4 {
+    let length = *ARM_LENGTH.lock().unwrap_or_else(|e| e.into_inner());
+    arm * glam::Mat4::from_scale(glam::Vec3::new(1.0, length, 1.0))
+}
+
 /// The hands' view space to world space with the pose put on.
 pub fn apply(to_world: glam::Mat4) -> glam::Mat4 {
     let Some([x, y, z, pitch, yaw, roll]) = *POSE.lock().unwrap_or_else(|e| e.into_inner()) else {
