@@ -118,11 +118,11 @@ bindings = [
 ]
 
 # Chém khi đang giơ khiên.
-[[injection]]
-id = "shield_attack"
-kind = "RETURN"
-target = "horizon_client_lib::first_person::attack_while_blocking"
-helper = "shield.rs"
-bindings = [
-  { name = "value", ty = "bool", value = "$value" },
-]
+#[[injection]]
+#id = "shield_attack"
+#kind = "RETURN"
+#target = "horizon_client_lib::first_person::attack_while_blocking"
+#helper = "shield.rs"
+#bindings = [
+ # { name = "value", ty = "bool", value = "$value" },
+#]
