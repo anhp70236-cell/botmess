@@ -365,7 +365,7 @@ mod uikit {
             ];
             let link = link?;
             let rate = max.max(60) as f32;
-            let min_rate = 90.0_f32.min(rate);
+            let min_rate = 100.0_f32.min(rate);
             let has_range: bool = msg_send![
                 &*link,
                 respondsToSelector: objc2::sel!(setPreferredFrameRateRange:)
@@ -406,7 +406,7 @@ mod uikit {
             let Some((link, max)) = slot.as_ref() else {
                 return false;
             };
-            let floor = 80.0_f32.min(*max);
+            let floor = 100.0_f32.min(*max);
             let rate = rate.clamp(floor, *max);
             // SAFETY: the live display link's documented setter with the struct it takes, on
             // the main thread. Runtime selector check keeps lower iOS versions safe.
