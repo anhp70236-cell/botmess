@@ -739,7 +739,7 @@ impl Game<'_> {
         if let Some(held_use) = tap {
             // Horizon PE: and with "Hitbox size" the creature the tap just misses.
             if self.attack_finds_entity()
-                && (self.using.is_none() || self.blocking_may_attack())
+                && (self.using.is_none() || self.blocking_with_shield())
                 && self.screen == Screen::Playing
             {
                 self.remote_start_attack();
