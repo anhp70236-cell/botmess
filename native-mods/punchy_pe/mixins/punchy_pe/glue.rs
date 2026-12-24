@@ -20,7 +20,7 @@ use std::time::Duration;
 
 pub(super) const ID: &str = "punchy_pe";
 const NAME: &str = "Punchy PE";
-const VERSION: &str = "1.0.1";
+const VERSION: &str = "1.0.2";
 
 // ---- settings -----------------------------------------------------------------------
 
