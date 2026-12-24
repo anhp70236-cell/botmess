@@ -1317,14 +1317,14 @@
    ],
    "versions": [
     {
-     "version": "1.0.1",
+     "version": "1.0.2",
      "api": "native-1/fdc87aecdbd116bf1e08adcd062fcbaea8c2e2ca/5a64af938ec86b00d53d16a408aabc0038fb3e57",
      "game": "26.3",
      "file": {
-      "name": "punchy_pe-1.0.1.hnmod",
-      "url": "https://raw.githubusercontent.com/{repo}/{ref}/packaging/ios/older-bundles/punchy_pe-1.0.1.hnmod",
-      "size": 10868,
-      "sha256": "36233f378ee4aa62beb78bcc7296f93acc87bbe4fd1c24b4ce42fa3fb073a97e"
+      "name": "punchy_pe-1.0.2.hnmod",
+      "url": "https://raw.githubusercontent.com/{repo}/{ref}/packaging/ios/older-bundles/punchy_pe-1.0.2.hnmod",
+      "size": 11604,
+      "sha256": "7d804274a762aa121d0b55526d7ea207c2c32ea6a25ba7b2b9a3e34091b1fb1a"
      }
     }
    ],
