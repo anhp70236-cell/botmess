@@ -90,7 +90,7 @@ bindings = [
 [[injection]]
 id = "arm"
 kind = "RETURN"
-target = "horizon_client_lib::first_person::player_arm_pose"
+target = "horizon_client_lib::first_person::player_arm_scale"
 helper = "arm.rs"
 bindings = [
   { name = "value", ty = "glam::Mat4", value = "$value" },
