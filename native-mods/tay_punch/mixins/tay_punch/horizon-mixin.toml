@@ -1,0 +1,101 @@
+[mod]
+id = "tay_punch"
+version = "1.0.0"
+priority = 80
+
+# Tay Punch: arm length and size, the arm under held items, a punch motion.
+[compatibility]
+horizon_revision = "fdc87aecdbd116bf1e08adcd062fcbaea8c2e2ca"
+
+# In the client library, beside the hands' sway: the pose of this frame. `pub` so the game can
+# set it.
+[[module]]
+id = "pose"
+file = "crates/horizon-client/src/first_person.rs"
+name = "tay_punch"
+source = "pose.rs"
+visibility = "pub"
+
+# In the game: the motion, the settings, the row and page.
+[[module]]
+id = "glue"
+file = "crates/horizon-client/src/game.rs"
+name = "tay_punch_glue"
+source = "glue.rs"
+
+[[injection]]
+id = "list"
+hook = "mods"
+hook_version = 1
+kind = "HEAD"
+helper = "list.rs"
+bindings = [
+  { name = "mods", ty = "&mut Vec<crate::game::native_hooks::NativeMod>", value = "&mut *mods" },
+]
+
+[[injection]]
+id = "settings"
+hook = "settings"
+hook_version = 1
+kind = "HEAD"
+helper = "settings.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "mod_id", ty = "&str", value = "mod_id" },
+  { name = "buttons", ty = "&mut Vec<String>", value = "&mut *buttons" },
+]
+
+[[injection]]
+id = "click"
+hook = "settings_click"
+hook_version = 1
+kind = "HEAD"
+helper = "click.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "mod_id", ty = "&str", value = "mod_id" },
+  { name = "button", ty = "usize", value = "button" },
+]
+
+# Hook point: each frame, the pose from what the player does.
+[[injection]]
+id = "frame"
+hook = "frame"
+hook_version = 1
+kind = "HEAD"
+helper = "frame.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "elapsed", ty = "std::time::Duration", value = "elapsed" },
+]
+
+# Pinned: the hands' view space, with the pose put on.
+[[injection]]
+id = "to_world"
+kind = "RETURN"
+target = "horizon_client_lib::first_person::HandSway::to_world"
+helper = "to_world.rs"
+bindings = [
+  { name = "value", ty = "glam::Mat4", value = "$value" },
+]
+
+# The bare arm at the length set on the mod's page.
+[[injection]]
+id = "arm"
+kind = "RETURN"
+target = "horizon_client_lib::first_person::player_arm_scale"
+helper = "arm.rs"
+bindings = [
+  { name = "value", ty = "glam::Mat4", value = "$value" },
+]
+
+# Cánh tay dưới vật phẩm đang cầm.
+[[injection]]
+id = "held_arm"
+kind = "RETURN"
+target = "horizon_client_lib::first_person::held_arm_pose"
+helper = "held.rs"
+bindings = [
+  { name = "value", ty = "Option<glam::Mat4>", value = "$value" },
+  { name = "arm", ty = "glam::Mat4", value = "arm" },
+]
