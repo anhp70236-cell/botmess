@@ -11540,9 +11540,9 @@ impl horizon_client::interaction_input::InteractionWorld for RemoteInputWorld<'_
         }
         self.0.release_remote_use();
     }
-    fn attacks_while_using(&self) -> bool {
-        self.0.blocking_may_attack()
-    }
+//    fn attacks_while_using(&self) -> bool {
+//        self.0.blocking_may_attack()
+//    }
     fn blocking_item(&self) -> bool {
         self.0.blocking_with_shield()
     }
