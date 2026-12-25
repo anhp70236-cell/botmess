@@ -1,0 +1,46 @@
+name: khoi-phuc
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  khoiphuc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          set -e
+          back() {
+            if grep -q "$2" "$1"; then echo "Con nguyen: $1"; return; fi
+            c=$(git log -1 --format=%H -S"$2" -- "$1")
+            test -n "$c" || { echo "Lich su khong co $2"; exit 1; }
+            git checkout "$c~1" -- "$1"
+            grep -n "$2" "$1"
+          }
+          back crates/horizon-client/src/first_person.rs attack_while_blocking
+          back crates/horizon-client-input/src/interaction_input.rs attacks_while_using
+          cat > /tmp/chay.py <<'PY'
+          import textwrap
+          y = open('.github/workflows/sua.yml', encoding='utf8').read()
+          s = textwrap.dedent(y.split("<<'PY'\n")[1].split('\n          PY\n')[0])
+          skip = '''if old not in t or (mark.startswith('shield_attacks ==') and 'let mut shield_attacks' not in t):
+                      print('BO QUA', f, mark)
+                      out[f] = t
+                      return
+                  t = t.replace'''
+          a = s.index('assert old in t')
+          b = s.index('t = t.replace', a) + len('t = t.replace')
+          s = s[:a] + skip + s[b:]
+          exec(s)
+          for f, m in [('crates/horizon-client/src/first_person.rs', 'fn hand_place'),
+                       ('crates/horizon-client-input/src/interaction_input.rs', 'fn blocking_item')]:
+              assert m in open(f, encoding='utf8').read(), 'Thieu ' + m
+          PY
+          python3 /tmp/chay.py
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add crates native-mods
+          git diff --cached --quiet || git commit -m "Khoi phuc ham khien cu"
+          git push
