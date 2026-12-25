@@ -20,7 +20,7 @@ jobs:
             grep -n "$2" "$1"
           }
           back crates/horizon-client/src/first_person.rs attack_while_blocking
-          back crates/horizon-client-input/src/interaction_input.rs attacks_while_using
+          python3 -c "import re;p='crates/horizon-client/src/game/network/remote/mod.rs';t=open(p).read();t=re.sub(r'(?ms)^( +)fn attacks_while_using\b(?:[^\n]*\}\n|.*?^\1\}\n)',lambda m:''.join('//'+l for l in m[0].splitlines(True)),t);open(p,'w').write(t)"
           cat > /tmp/chay.py <<'PY'
           import textwrap
           y = open('.github/workflows/sua.yml', encoding='utf8').read()
@@ -44,3 +44,4 @@ jobs:
           git add crates native-mods
           git diff --cached --quiet || git commit -m "Khoi phuc ham khien cu"
           git push
+        
