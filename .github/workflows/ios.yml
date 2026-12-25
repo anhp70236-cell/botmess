@@ -290,7 +290,7 @@ jobs:
     needs: stage
     if: ${{ inputs.edition != 'experimental-26.4' && !cancelled() && (needs.stage.result == 'success' || needs.stage.result == 'skipped') && inputs.runner != 'compile-check' }}
     # Player builds use the Intel pool; preserve normal iOS dispatch defaults.
-    runs-on: ${{ inputs.runner || (startsWith(inputs.artifact, 'mod-build-') && (vars.MOD_BUILD_RUNNER || 'macos-15-intel')) || 'macos-26' }}
+    runs-on: ${{ inputs.runner || (startsWith(inputs.artifact, 'mod-build-') && (vars.MOD_BUILD_RUNNER || 'macos-15-intel')) || 'macos-15-intel' }}
     timeout-minutes: 240
     env:
       IOS_TARGET: aarch64-apple-ios
